@@ -1,39 +1,32 @@
-# Oh My OpenAI — A Community Rebuild of Codex
+# Oh My OpenAI
 
-Oh My OpenAI is a readable, inspectable side-by-side rebuild of the Codex
-desktop runtime and launcher for macOS. It packages the **stock** official
-Codex runtime with a launcher that starts bundled **enhancement services**
-(an OpenAI-compatible gateway and ChatGPT Web bridge). A narrowly scoped,
-build-verified Electron integration adds these controls to the existing
-right-side Codex menu; the launcher owns service lifecycle and configuration.
+An independent macOS launcher that runs a separate Codex installation with its own profile. The launcher manages the OpenCodex gateway, a usage dashboard and a local web bridge. This is a community project and has no official affiliation with OpenAI.
 
-## Quick Install (Homebrew)
+[Releases](https://github.com/random-guy-05/oh-my-openai/releases) · [Build instructions](#quick-build) · [Release notes](RELEASE_NOTES.md) · [Third-party notices](THIRD_PARTY_NOTICES.md)
 
-**One-liner:**
+## Before installing
 
-```sh
-brew install --cask https://raw.githubusercontent.com/random-guy-05/oh-my-openai/main/Casks/codex-desktop.rb
-```
+The published side-by-side build targets **Intel Macs**. It is ad-hoc signed and has no Apple notarization. The Homebrew cask removes quarantine and opens the application automatically. Review the [cask](Casks/codex-desktop.rb) and [checksums](SHA256SUMS) before choosing an installation method. The application uses the name `Codex.app`. Check for a naming conflict with any existing installation.
 
-Or if you'd like to tap for easier upgrades:
+### Homebrew
 
 ```sh
 brew tap random-guy-05/oh-my-openai https://github.com/random-guy-05/oh-my-openai.git
 brew install --cask codex-desktop
 ```
 
-The cask downloads the latest DMG, installs `Codex.app` to `/Applications`,
+The cask downloads the pinned DMG, installs `Codex.app` to `/Applications`,
 strips the Gatekeeper quarantine (the build is ad-hoc signed), and opens the
 app automatically. On first launch the launcher extracts its private runtime
 from the embedded payload, starts the bundled enhancements, and opens Codex.
 
-To update to a new release:
+To update an existing Homebrew installation, run the upgrade command.
 
 ```sh
 brew upgrade --cask codex-desktop
 ```
 
-To uninstall (removes the app and all private runtime data):
+Back up your settings before uninstalling. The following command removes both the app and its private runtime data.
 
 ```sh
 brew uninstall --zap --cask codex-desktop
@@ -45,58 +38,22 @@ brew uninstall --zap --cask codex-desktop
 
 ## Current build (26.818.41509)
 
-- **Official runtime base**: the runtime payload is derived from the official
-  OpenAI Intel app, uniquely identified (`io.haleclipse.codexdesktop.runtime`)
-  and isolated under `~/Library/Application Support/CodexDesktop-Rebuild/`.
-  The build adds only the verified right-side enhancements menu integration.
-- **Enhancements layer**: the launcher starts bundled services before Codex
-   and stops them cleanly on quit — including raw SIGTERM/SIGINT/SIGHUP.
-   Command-line tools are staged alongside and invoked with
-    `node scripts/enhancement-tool.js <Codex.app> <id>`; web dashboards open
-    inside the command center's WKWebView and native apps use the isolated
-    `CODEX_HOME` environment.
-- **Native command center**: the Codex icon on the right side of the macOS menu
-   bar lists every enhancement — OpenCodex gateway (in-app window or browser), NerfTrack usage
-    dashboard, and Codex Web GPT — plus **Enhancements Settings…**: one
-  native window with an enable toggle, status, **view selector**, and Open
-  button per feature. Choices persist in NSUserDefaults.
-- **opencodex** (service, `http://127.0.0.1:10100`) — local OpenAI-compatible
-  gateway with model passthrough and custom-provider routing
-  (private config: `~/Library/Application Support/CodexDesktop-Rebuild/OpenCodexHome/config.json`).
-- **nerftrack** (native app) — full local usage, quota, diagnostics, history,
-  and API-equivalent value dashboard.
+| Component | Role |
+| --- | --- |
+| [Launcher](launcher/) | Starts and stops the bundled services and installs the private runtime. |
+| [Enhancement manifest](enhancements/manifest.json) | Defines the services, tools and available menu actions. |
+| [Enhancement hub](launcher/EnhancementHub.swift) | Displays service readiness and lets you choose where to open each tool. |
+| [NerfTrack](THIRD_PARTY_NOTICES.md) | Displays usage and diagnostics under its upstream GPL-3.0-only license. |
 
-The bundled NerfTrack release is distributed under its upstream GPL-3.0-only
-license; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
-- **codex-chatgpt-web** (launcher-managed service + in-app web dashboard) —
-   the upstream loopback ChatGPT Web bridge runs as a hidden local service,
-   while the command-center menu opens a local Codex Web GPT dashboard in the
-   existing WKWebView. The dashboard exposes bridge health, diagnostics, setup
-   status, and a **Connect ChatGPT** action that starts the bundled upstream
-   setup flow automatically; the dashboard itself remains in Codex and no
-   terminal command or second dashboard app is required.
-   OpenCodex and ChatGPT Web run side by side: OpenCodex keeps the primary
-   `CodexHome` route at `127.0.0.1:10100`, while ChatGPT Web uses the private
-   `ChatGPTWebHome` route and never replaces the OpenCodex configuration.
-
-## Quick summary
-- Name: Oh My OpenAI (side-by-side rebuild of Codex)
-- Platform focus: mac-x64 (Intel); launcher compiled as x86_64
-- Purpose: stock Codex plus launcher-managed enhancement services, packaged
-  and distributed as a single app
-
----
-
-## What makes this different
+## Architecture
 
 1) **Small, release-gated integration surface**
-   The previous broad patch system (chat presets, custom-provider UI rewrites,
-   resource-saver changes, and feature gates) is gone. The only Electron
+   The Electron
    integration adds the enhancement controls to the existing status menu.
    Packaging fails if the pinned upstream bundle shape cannot be integrated,
    and `npm run verify:artifact` checks the marker inside the final ASAR.
 
-2) **Enhancements live outside the app bundle**
+2) **Enhancements run as separate processes**
    Services are staged into `Contents/Resources/enhancements/` at build time
    by `scripts/bundle-enhancements.js` (npm sources declared in
    `enhancements/manifest.json`, arch-verified, sha256-recorded) and are
@@ -117,7 +74,7 @@ license; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 ---
 
-## Files to inspect (where the magic lives)
+## Source guide
 
 - `launcher/CodexLauncher.m` — Objective-C launcher: enhancement lifecycle,
   private-runtime install, isolated profile, URL scheme
@@ -195,7 +152,7 @@ node scripts/verify-enhancements.js --app out/side-by-side-mac-x64/Codex.app
    opening the private Codex runtime.
 2. Sign into the side-by-side Codex app once. This login is intentionally
    independent from the official ChatGPT/Codex installation.
-3. From the right-side Codex icon, choose **Connect ChatGPT Web**. Complete the
+3. From the right-side Codex icon, choose **Connect ChatGPT**. Complete the
    dedicated ChatGPT browser sign-in once; the app verifies the composer,
    refreshes the model catalog, and restarts only the private runtime.
 4. Open **Settings…** from the same menu to see live readiness. “Running” means

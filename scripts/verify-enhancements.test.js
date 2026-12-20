@@ -211,7 +211,9 @@ test("native launchers dispatch from manifest capabilities", () => {
   assert.match(hub, /enhancement\.connectCommand\?\.isEmpty == false/);
   assert.match(hub, /copyDiagnostics/);
   assert.match(hub, /healthRefreshInFlight/);
-  assert.match(hub, /case "connect": return "Connect ChatGPT"/);
+  assert.match(hub, /Button\(enhancement\.ui\?\.connectLabel \?\? "Connect"\)/);
+  const manifestText = fs.readFileSync(path.join(__dirname, "..", "enhancements", "manifest.json"), "utf8");
+  assert.match(manifestText, /"connectLabel":\s*"Connect ChatGPT"/);
   assert.match(hub, /Timer\.publish\(every: 5/);
   assert.match(launcher, /RequiredEnhancementsHealthy/);
   assert.match(launcher, /failed cold launch must remain retryable/);

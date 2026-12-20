@@ -49,3 +49,7 @@ resources/codex.exe
 graphify-out/
 .opencode/
 AGENTS.md
+
+# Local configuration and generated files
+.env.*
+!.env.example

@@ -224,6 +224,9 @@ final class HubState: ObservableObject {
   @Published var selectedSection: NavigationSection = .extensions
   @Published var health: [String: EnhancementHealth] = [:]
 
+  // A slow service must not queue duplicate probes on consecutive timer ticks.
+  private var healthRefreshInFlight: [String: UUID] = [:]
+
   private static func loadEnabled() -> [String: Bool] {
     UserDefaults.standard.dictionary(forKey: kEnabledKey) as? [String: Bool] ?? [:]
   }
@@ -237,6 +240,7 @@ final class HubState: ObservableObject {
   }
 
   func setEnabled(_ id: String, _ value: Bool) {
+    healthRefreshInFlight[id] = nil
     enabled[id] = value
     UserDefaults.standard.set(enabled, forKey: kEnabledKey)
     health[id] = .checking
@@ -269,7 +273,9 @@ final class HubState: ObservableObject {
   }
 
   func refreshHealth(_ enhancements: [Enhancement]) {
-    health = Dictionary(uniqueKeysWithValues: enhancements.map { ($0.id, EnhancementHealth.checking) })
+    let currentIDs = Set(enhancements.map(\.id))
+    healthRefreshInFlight = healthRefreshInFlight.filter { currentIDs.contains($0.key) }
+    health = health.filter { currentIDs.contains($0.key) }
     for enhancement in enhancements {
       if let appPath = enhancement.appPath {
         let appURL = Bundle.main.bundleURL
@@ -310,6 +316,9 @@ final class HubState: ObservableObject {
           health[enhancement.id] = .unavailable("Invalid health URL")
           continue
         }
+        guard healthRefreshInFlight[enhancement.id] == nil else { continue }
+        let probe = UUID()
+        healthRefreshInFlight[enhancement.id] = probe
         var request = URLRequest(url: url)
         request.httpMethod = "GET"
         request.timeoutInterval = 2.0
@@ -338,6 +347,8 @@ final class HubState: ObservableObject {
             }
           }
           DispatchQueue.main.async {
+            guard self.healthRefreshInFlight[enhancement.id] == probe else { return }
+            self.healthRefreshInFlight[enhancement.id] = nil
             self.health[enhancement.id] = result
           }
         }.resume()
