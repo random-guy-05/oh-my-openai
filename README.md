@@ -164,9 +164,15 @@ enhancement logs from **Sandbox & Paths** when reporting an issue.
 
 ## Manual Installation
 
-Download the DMG from the [latest release](https://github.com/random-guy-05/oh-my-openai/releases),
-open it, and drag **Codex** to Applications. The build is ad-hoc signed and
-not notarized, so first launch may require Control-click → Open.
+Download the Intel DMG from the [release page](https://github.com/random-guy-05/oh-my-openai/releases). From the matching repository checkout, verify the download before opening it. This command uses Node.js built-ins and requires no npm install.
+
+```sh
+node scripts/verify-download.js ~/Downloads/Codex-side-by-side-mac-x64-26.818.41509.dmg
+```
+
+The verifier checks the current installer against the cask and the [checksum history](SHA256SUMS). Older installers can share a filename across builds. Use the matching tag when checking a historical download.
+
+If verification succeeds and you trust the build, open the DMG and drag **Codex** to Applications. A matching checksum confirms file integrity. The build remains ad-hoc signed and lacks Apple notarization.
 
 ## License
 
