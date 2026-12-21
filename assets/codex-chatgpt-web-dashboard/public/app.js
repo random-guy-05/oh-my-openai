@@ -33,7 +33,6 @@ async function refreshStatus() {
     const accountReady = account.status === "ok";
     const opencodexRunning = data.opencodex?.running === true;
     const connection = data.connection || {};
-    const webReady = data.browser?.authenticated === true;
     const routeReady = data.ready === true;
     dashboardValue.textContent = "Online";
     dashboardValue.className = "metric-value good";

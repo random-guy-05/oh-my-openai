@@ -29,14 +29,6 @@ const TARGET_TRIPLE_MAP = {
   "win": "x86_64-pc-windows-msvc",
 };
 
-// macOS-only resources to strip for Linux
-const MACOS_STRIP = new Set([
-  "codex_chronicle", "node", "node_repl",
-  "electron.icns", "Assets.car",
-  "codexTemplate.png", "codexTemplate@2x.png",
-]);
-const MACOS_STRIP_DIRS = new Set(["native"]);
-
 /**
  * Ensure the @cometix/codex platform package is extracted to a temp dir.
  * Returns the vendor root path (e.g. .../vendor/{triple}/) or null.

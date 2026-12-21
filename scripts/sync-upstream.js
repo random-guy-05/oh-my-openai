@@ -44,7 +44,6 @@ const APPCAST_ARM64 = "https://persistent.oaistatic.com/codex-app-prod/appcast.x
 const APPCAST_X64 = "https://persistent.oaistatic.com/codex-app-prod/appcast-x64.xml";
 
 const args = process.argv.slice(2);
-const FORCE = args.includes("--force");
 const CHECK_ONLY = args.includes("--check-only");
 const SKIP_MAC = args.includes("--skip-mac");
 const SKIP_MAC_ARM64 = args.includes("--skip-mac-arm64");

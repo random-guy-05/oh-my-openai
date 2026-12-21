@@ -317,7 +317,7 @@ test("native launchers dispatch from manifest capabilities", () => {
   assert.match(launcher, /auth\.json\.pre-opencodex-reset/);
   assert.match(launcher, /stale private ChatGPT auth/);
   assert.match(launcher, /quarantined pre-isolation auth\.json/);
-  assert.doesNotMatch(launcher, /sourceHome\.stringByAppendingPathComponent\(\@"auth\.json"\)/);
+  assert.doesNotMatch(launcher, /sourceHome\.stringByAppendingPathComponent\(@"auth\.json"\)/);
   assert.match(launcher, /never duplicate OAuth credentials/);
   assert.doesNotMatch(launcher, /@\[@"auth\.json", @"config\.toml"\]/);
   assert.match(launcher, /stringByAppendingPathComponent:kCodexHomeName/);
