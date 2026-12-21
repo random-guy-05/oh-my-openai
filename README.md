@@ -15,12 +15,9 @@ brew tap random-guy-05/oh-my-openai https://github.com/random-guy-05/oh-my-opena
 brew install --cask codex-desktop
 ```
 
-The cask downloads the pinned DMG, installs `Codex.app` to `/Applications`,
-strips the Gatekeeper quarantine (the build is ad-hoc signed), and opens the
-app automatically. On first launch the launcher extracts its private runtime
-from the embedded payload, starts the bundled enhancements, and opens Codex.
+The cask installs the pinned build at `/Applications/Codex.app`. On first launch, the app unpacks its private runtime and starts the bundled services.
 
-To update an existing Homebrew installation, run the upgrade command.
+To update an existing installation, run the following command.
 
 ```sh
 brew upgrade --cask codex-desktop
