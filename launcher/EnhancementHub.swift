@@ -1,14 +1,10 @@
-// EnhancementHub.swift — High-Contrast macOS Command Center for Codex Enhancements.
-// Native SwiftUI interface with high-contrast palette, live enhancement health,
-// native dashboard launchers, and zero visual clutter.
-
 import AppKit
 import Combine
 import Foundation
 import SwiftUI
 import WebKit
 
-// MARK: - High-Contrast Design System
+// MARK: - Colors
 
 enum CodexTheme {
   static let accentBlue = Color(red: 0.15, green: 0.50, blue: 1.00)
@@ -22,7 +18,6 @@ enum CodexTheme {
     })
   }
 
-  // Window & Surfaces
   static let windowBackground = dynamic(
     light: NSColor(red: 0.96, green: 0.96, blue: 0.98, alpha: 1.0),
     dark: NSColor(red: 0.09, green: 0.09, blue: 0.11, alpha: 1.0)
@@ -38,25 +33,14 @@ enum CodexTheme {
     dark: NSColor(red: 0.15, green: 0.15, blue: 0.17, alpha: 1.0)
   )
 
-  static let cardHoverBackground = dynamic(
-    light: NSColor(white: 0.98, alpha: 1.0),
-    dark: NSColor(red: 0.18, green: 0.18, blue: 0.21, alpha: 1.0)
-  )
-
   static let rowBackground = dynamic(
     light: NSColor(red: 0.94, green: 0.94, blue: 0.96, alpha: 1.0),
     dark: NSColor(red: 0.12, green: 0.12, blue: 0.14, alpha: 1.0)
   )
 
-  // Borders & Dividers
   static let border = dynamic(
     light: NSColor(white: 0.0, alpha: 0.12),
     dark: NSColor(white: 1.0, alpha: 0.14)
-  )
-
-  static let activeBorder = dynamic(
-    light: NSColor(red: 0.15, green: 0.50, blue: 1.00, alpha: 0.5),
-    dark: NSColor(red: 0.25, green: 0.60, blue: 1.00, alpha: 0.6)
   )
 
   static let divider = dynamic(
@@ -64,7 +48,6 @@ enum CodexTheme {
     dark: NSColor(white: 1.0, alpha: 0.10)
   )
 
-  // High-Contrast Typography
   static let textPrimary = dynamic(
     light: NSColor(white: 0.04, alpha: 1.0),
     dark: NSColor(white: 0.98, alpha: 1.0)
@@ -459,7 +442,6 @@ enum HubActions {
       return
     }
 
-    // Default launcher
     launchTool(enhancement)
   }
 
@@ -680,7 +662,6 @@ struct HubRootView: View {
 
   var body: some View {
     HStack(spacing: 0) {
-      // High-contrast clean sidebar
       SidebarView(enhancements: enhancements, state: state)
         .frame(width: 210)
         .background(CodexTheme.sidebarBackground)
@@ -690,7 +671,6 @@ struct HubRootView: View {
         .frame(width: 1)
         .ignoresSafeArea()
 
-      // High-contrast clean detail view
       DetailContentView(enhancements: enhancements, state: state)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(CodexTheme.windowBackground)
@@ -714,7 +694,6 @@ struct SidebarView: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
-      // Header
       HStack(spacing: 10) {
         ZStack {
           RoundedRectangle(cornerRadius: 8, style: .continuous)
@@ -738,7 +717,6 @@ struct SidebarView: View {
       .padding(.top, 24)
       .padding(.bottom, 20)
 
-      // Nav items
       VStack(spacing: 4) {
         ForEach(NavigationSection.allCases) { section in
           Button {
@@ -770,7 +748,6 @@ struct SidebarView: View {
 
       Spacer()
 
-      // Footer
       HStack(spacing: 6) {
         Circle()
           .fill(CodexTheme.accentBlue)
@@ -792,7 +769,6 @@ struct DetailContentView: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
-      // Header
       HStack {
         Text(state.selectedSection.rawValue)
           .font(.system(size: 18, weight: .bold))
@@ -824,7 +800,6 @@ struct DetailContentView: View {
       Divider()
         .background(CodexTheme.divider)
 
-      // Content
       ScrollView(.vertical, showsIndicators: true) {
         VStack(alignment: .leading, spacing: 14) {
           switch state.selectedSection {
@@ -861,7 +836,6 @@ struct ExtensionCard: View {
     let health = state.health(for: enhancement)
     VStack(alignment: .leading, spacing: 12) {
       HStack(alignment: .top, spacing: 12) {
-        // Icon
         ZStack {
           RoundedRectangle(cornerRadius: 9, style: .continuous)
             .fill(enhancement.accentColor)
@@ -871,7 +845,6 @@ struct ExtensionCard: View {
             .foregroundStyle(.white)
         }
 
-        // Info
         VStack(alignment: .leading, spacing: 3) {
           HStack(spacing: 8) {
             Text(enhancement.label)
@@ -904,7 +877,6 @@ struct ExtensionCard: View {
 
         Spacer()
 
-        // Toggle
         Toggle("", isOn: Binding(
           get: { enhancement.required == true || state.isEnabled(enhancement.id) },
           set: { state.setEnabled(enhancement.id, $0) }
@@ -916,7 +888,6 @@ struct ExtensionCard: View {
         .help(enhancement.required == true ? "Required for Codex model routing" : "Start or stop this enhancement now")
       }
 
-      // Actions Strip
       if state.isEnabled(enhancement.id) {
         HStack {
           if enhancement.viewOptions.count > 1 {
