@@ -49,7 +49,7 @@ If verification succeeds and you trust the build, drag **Codex** into Applicatio
 
 ## Current build (26.818.41509)
 
-See the [build guide](CUSTOM_BUILD.md) for the runtime layout, service manifest and alternative builds. NerfTrack retains its GPL-3.0-only license.
+See the [build guide](BUILD.md) for the runtime layout, service manifest and alternative builds. NerfTrack retains its GPL-3.0-only license.
 
 ## Quick build
 

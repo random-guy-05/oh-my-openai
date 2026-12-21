@@ -1,12 +1,6 @@
-# Intel Codex custom build
+# Building the Intel macOS launcher
 
-The side-by-side Intel build is **stock Codex + an enhancements layer**. There
-is no patch pipeline: the runtime is the official OpenAI app, packaged with a
-launcher that starts bundled enhancement services. Custom behavior lives in
-the enhancements, not in edited app bundles.
-
-Supported upstream: any current official Intel macOS app
-(`/Applications/ChatGPT.app`, `com.openai.codex`, x86_64).
+The launcher packages the official Intel app alongside local services. The build expects an x86_64 runtime with bundle ID `com.openai.codex`. The commands below use `/Applications/ChatGPT.app`.
 
 ## Architecture
 
