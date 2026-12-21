@@ -21,6 +21,7 @@ const https = require("https");
 const tls = require("tls");
 const http = require("http");
 const fs = require("fs");
+const { copyTree } = require("./copy-tree");
 const path = require("path");
 const crypto = require("crypto");
 const { execFileSync, execSync } = require("child_process");
@@ -103,18 +104,6 @@ function findFile(dir, name) {
     if (e.isDirectory()) { const r = findFile(full, name); if (r) return r; }
   }
   return null;
-}
-
-function copyRecursive(src, dest) {
-  fs.mkdirSync(dest, { recursive: true });
-  let count = 0;
-  for (const e of fs.readdirSync(src, { withFileTypes: true })) {
-    const s = path.join(src, e.name), d = path.join(dest, e.name);
-    if (e.isDirectory()) { count += copyRecursive(s, d); }
-    else if (e.isSymbolicLink()) { /* skip */ }
-    else { fs.copyFileSync(s, d); count++; }
-  }
-  return count;
 }
 
 function clearDir(dir) {
@@ -382,7 +371,7 @@ function assembleOutput(resourcesDir, destDir, label) {
   // 2. Copy app.asar.unpacked/ as-is (native modules)
   const unpackedSrc = path.join(resourcesDir, "app.asar.unpacked");
   if (fs.existsSync(unpackedSrc)) {
-    const n = copyRecursive(unpackedSrc, path.join(destDir, "app.asar.unpacked"));
+    const n = copyTree(unpackedSrc, path.join(destDir, "app.asar.unpacked"));
     console.log(`   [copy] app.asar.unpacked/ (${n} files)`);
   }
 
@@ -393,7 +382,7 @@ function assembleOutput(resourcesDir, destDir, label) {
     if (e.name.endsWith(".lproj")) continue;
     const s = path.join(resourcesDir, e.name);
     const d = path.join(destDir, e.name);
-    if (e.isDirectory()) { extraCount += copyRecursive(s, d); }
+    if (e.isDirectory()) { extraCount += copyTree(s, d); }
     else if (!e.isSymbolicLink()) { fs.copyFileSync(s, d); extraCount++; }
   }
   console.log(`   [copy] ${extraCount} extra resource files`);

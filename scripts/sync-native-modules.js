@@ -18,6 +18,7 @@
  *   node scripts/sync-native-modules.js --platform linux-x64
  */
 const fs = require("fs");
+const { copyTree } = require("./copy-tree");
 const path = require("path");
 
 const PROJECT_ROOT = path.join(__dirname, "..");
@@ -26,18 +27,6 @@ const ROOT_MODULES = path.join(PROJECT_ROOT, "node_modules");
 const SRC_MODULES = path.join(SRC, "node_modules");
 
 const MACOS_ONLY = new Set(["objc-js"]);
-
-function copyRecursive(src, dest) {
-  fs.mkdirSync(dest, { recursive: true });
-  let count = 0;
-  for (const e of fs.readdirSync(src, { withFileTypes: true })) {
-    const s = path.join(src, e.name), d = path.join(dest, e.name);
-    if (e.isDirectory()) { count += copyRecursive(s, d); }
-    else if (e.isSymbolicLink()) { /* skip */ }
-    else { fs.copyFileSync(s, d); count++; }
-  }
-  return count;
-}
 
 function hasNativeFiles(dir) {
   if (!fs.existsSync(dir)) return false;
@@ -109,7 +98,7 @@ function main() {
     }
 
     const destDir = path.join(SRC_MODULES, mod);
-    const count = copyRecursive(source, destDir);
+    const count = copyTree(source, destDir);
     totalCopied += count;
     console.log(`   [${sourceLabel}] ${mod} (${count} files)`);
   }

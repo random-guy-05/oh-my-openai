@@ -14,6 +14,7 @@
  *   node scripts/prepare-src.js --platform linux-x64
  */
 const fs = require("fs");
+const { copyTree } = require("./copy-tree");
 const path = require("path");
 const { execSync } = require("child_process");
 
@@ -35,20 +36,6 @@ const MACOS_STRIP = new Set([
   "codexTemplate.png", "codexTemplate@2x.png",
 ]);
 const MACOS_STRIP_DIRS = new Set(["native"]);
-
-function copyRecursive(src, dest, skipFiles, skipDirs) {
-  fs.mkdirSync(dest, { recursive: true });
-  let count = 0;
-  for (const e of fs.readdirSync(src, { withFileTypes: true })) {
-    if (skipDirs?.has(e.name)) continue;
-    if (skipFiles?.has(e.name)) continue;
-    const s = path.join(src, e.name), d = path.join(dest, e.name);
-    if (e.isDirectory()) { count += copyRecursive(s, d, skipFiles, skipDirs); }
-    else if (e.isSymbolicLink()) { /* skip */ }
-    else { fs.copyFileSync(s, d); count++; }
-  }
-  return count;
-}
 
 /**
  * Ensure the @cometix/codex platform package is extracted to a temp dir.
@@ -209,7 +196,7 @@ function main() {
       if (fs.statSync(p).isFile()) fs.unlinkSync(p);
     }
     const skipDirs = new Set(["node_modules"]);
-    const count = copyRecursive(asarContentDir, SRC, null, skipDirs);
+    const count = copyTree(asarContentDir, SRC, skipDirs);
     console.log(`   [linux] _asar/ -> src/ (${count} files, skipped node_modules/)`);
   }
 
