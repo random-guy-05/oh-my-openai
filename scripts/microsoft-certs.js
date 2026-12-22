@@ -2,7 +2,6 @@ const fs = require("fs");
 const path = require("path");
 const { rootCertificates } = require("tls");
 
-// The Microsoft Update endpoint can omit intermediate certificates.
 module.exports = function addMicrosoftCertificates(agent) {
   const certificates = [...rootCertificates];
   for (const name of ["ms-root-ca.pem", "ms-update-ca.pem"]) {

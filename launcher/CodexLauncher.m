@@ -21,14 +21,7 @@ static NSString *const kPayloadName = @"Codex.payload";
 static NSString *const kCodexHomeName = @"CodexHome";
 static NSString *const kRuntimeBundleIdentifier = @"io.haleclipse.codexdesktop.runtime";
 static NSString *const kLauncherURLScheme = @"codex-rebuild";
-// A freshly installed, re-signed OpenCodex bundle can spend close to a minute
-// in macOS first-run verification. Keep startup fail-closed, but allow enough
-// time for that legitimate cold path before declaring the route broken.
 static const NSUInteger kRequiredServiceStartupAttempts = 480;
-
-// These are the Carbon kInternetEventClass, kAEGetURL, and keyDirectObject
-// four-character codes. Keeping the values local avoids linking Carbon solely
-// for constants while still using NSAppleEventManager's native GURL path.
 static const AEEventClass kCodexInternetEventClass = (AEEventClass)0x4755524cU;
 static const AEEventID kCodexGetURLEvent = (AEEventID)0x4755524cU;
 static const AEKeyword kCodexDirectObject = (AEKeyword)0x2d2d2d2dU;
@@ -110,11 +103,7 @@ static BOOL RunTool(NSString *launchPath, NSArray<NSString *> *arguments,
   return task.terminationStatus == 0;
 }
 
-// ─── Enhancement UI (menu bar + settings) ───────────────────────
-
 @class CodexLauncherDelegate;
-
-// SwiftUI command center (launcher/EnhancementHub.swift, linked via swiftc).
 extern void ShowEnhancementHub(void);
 extern void ShowEnhancementAnalytics(void);
 extern void ShowWebWindow(const char *label, const char *url);
@@ -141,8 +130,6 @@ static NSArray<NSDictionary *> *LoadEnhancementManifest(void) {
   NSDictionary *manifest = data
     ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil]
     : nil;
-  // Keep this valid for the launcher lifetime even if a future build loses
-  // ARC flags: the manifest is read once, then used from later run-loop turns.
   NSArray<NSDictionary *> *enhancements = [manifest[@"enhancements"] isKindOfClass:[NSArray class]]
     ? manifest[@"enhancements"]
     : @[];
@@ -247,11 +234,6 @@ static BOOL IsWrapperManagedRoutingLine(NSString *line, NSString *supportPath) {
   return [trimmed hasPrefix:@"model_catalog_json"] &&
     [trimmed containsString:supportPath];
 }
-
-// The wrapper may have been run by an older build that injected OpenCodex
-// routing into the private desktop config. Remove only values owned by this
-// product, preserving the user's other TOML settings and never touching
-// ~/.codex/config.toml.
 static BOOL NormalizePrivateCodexConfig(NSString *configPath, NSString *supportPath) {
   NSData *data = [NSData dataWithContentsOfFile:configPath];
   if (!data) return YES;
@@ -297,10 +279,6 @@ static NSString *EscapeTOMLBasicString(NSString *value) {
                                                            withString:@"\\\\"];
   return [escaped stringByReplacingOccurrencesOfString:@"\"" withString:@"\\\""];
 }
-
-// The embedded Codex runtime reads this private config, while the native
-// ChatGPT app continues to use ~/.codex/config.toml. Keeping the route here
-// makes the model selector consume the same catalog that OpenCodex serves.
 static BOOL ConfigurePrivateRuntimeRouting(NSString *configPath, NSString *supportPath) {
   NSData *data = [NSData dataWithContentsOfFile:configPath];
   NSString *contents = data.length > 0
@@ -366,12 +344,6 @@ static BOOL ConfigurePrivateRuntimeRouting(NSString *configPath, NSString *suppo
   chmod(configPath.fileSystemRepresentation, 0600);
   return YES;
 }
-
-// The Codex model picker reads CODEX_HOME/models_cache.json directly. The
-// OpenCodex service owns the fresh catalog, so copy that cache into the
-// isolated runtime home on every launch. Routing config alone is not enough:
-// it can make requests reach OpenCodex while leaving the picker with the
-// seven-model native cache.
 static BOOL PrivateRuntimeModelCacheReady(NSString *supportPath) {
   NSString *sourcePath = [supportPath stringByAppendingPathComponent:
     @"OpenCodexHome/models_cache.json"];
@@ -389,8 +361,6 @@ static BOOL SynchronizePrivateRuntimeModelCache(NSString *supportPath,
     @"OpenCodexHome/models_cache.json"];
   NSData *sourceData = [NSData dataWithContentsOfFile:sourcePath];
   if (sourceData.length == 0) {
-    // OpenCodex may still be warming its first catalog. Keep the existing
-    // private cache intact and let the next app launch retry the sync.
     NSLog(@"[CodexLauncher] OpenCodex model cache is not ready at %@", sourcePath);
     return NO;
   }
@@ -474,11 +444,6 @@ static NSString *EnhancementCodexHome(NSDictionary *enhancement, NSString *suppo
   }
   return homePath;
 }
-
-// The browser-only ChatGPT Web bridge authenticates from its managed Chrome
-// storage state. An auth.json in ChatGPTWebHome is an obsolete OAuth session
-// from older bridge builds; allowing it to refresh can rotate a token owned by
-// the official ChatGPT app. Quarantine it before any enhancement starts.
 static BOOL QuarantineLegacyChatGPTWebAuth(NSString *supportPath, NSString **failure) {
   NSFileManager *fileManager = NSFileManager.defaultManager;
   NSString *homePath = [supportPath stringByAppendingPathComponent:@"ChatGPTWebHome"];
@@ -510,12 +475,6 @@ static BOOL QuarantineLegacyChatGPTWebAuth(NSString *supportPath, NSString **fai
   }
   return YES;
 }
-
-// OpenCodex normally reads ~/.opencodex/config.json. The side-by-side app must
-// keep its routing state isolated from the user's native Codex and from the
-// launchd-owned ChatGPT Web bridge, so give it an app-private copy. This
-// provider is intentionally configured only in OpenCodexHome; the native
-// ChatGPT app never sees these provider-prefixed model ids.
 static NSString *PrepareOpenCodexHome(NSString *supportPath) {
   NSString *homePath = [supportPath stringByAppendingPathComponent:@"OpenCodexHome"];
   CreatePrivateDirectory(homePath, nil);
@@ -530,11 +489,6 @@ static NSString *PrepareOpenCodexHome(NSString *supportPath) {
     if ([parsed isKindOfClass:[NSDictionary class]]) config = [parsed mutableCopy];
   }
   if (!config) config = [NSMutableDictionary dictionary];
-
-  // OpenCodex may have copied account-selection state from an older build or
-  // from ~/.opencodex. Keep the private provider config account-neutral:
-  // browser sign-in belongs only to ChatGPTWebHome and native OAuth belongs
-  // only to the official app's ~/.codex/auth.json.
   for (NSString *key in @[
     @"activeCodexAccountId", @"accountId", @"codexAccountMode",
     @"accessToken", @"refreshToken", @"idToken", @"authToken"
@@ -544,11 +498,6 @@ static NSString *PrepareOpenCodexHome(NSString *supportPath) {
 
   NSMutableDictionary *providers = [config[@"providers"] isKindOfClass:[NSDictionary class]]
     ? [config[@"providers"] mutableCopy] : [NSMutableDictionary dictionary];
-  // The embedded runtime sends every model request through this private
-  // gateway. Never expose the gateway's canonical native OpenAI provider:
-  // its pool mode returns HTTP 401 while the isolated runtime owns the
-  // native profile, and Codex interprets that local 401 as account logout.
-  // OpenCodex provider-prefixed models remain available below.
   NSMutableDictionary *nativeProvider = [providers[@"openai"] isKindOfClass:[NSDictionary class]]
     ? [providers[@"openai"] mutableCopy] : [NSMutableDictionary dictionary];
   nativeProvider[@"disabled"] = @YES;
@@ -557,9 +506,6 @@ static NSString *PrepareOpenCodexHome(NSString *supportPath) {
   [nativeProvider removeObjectForKey:@"apiKey"];
   providers[@"openai"] = nativeProvider;
   providers[@"codex-chatgpt-web"] = @{
-    // The browser bridge authenticates with its private Chrome session. Use a
-    // local sentinel key so OpenCodex never forwards the Codex OAuth bearer
-    // into this browser-backed route.
     @"adapter": @"openai-responses",
     @"baseUrl": @"http://127.0.0.1:17841/v1",
     @"authMode": @"key",
@@ -791,10 +737,6 @@ static void RebuildEnhancementMenu(void) {
   [menu addItem:newChat];
 
   [menu addItem:[NSMenuItem separatorItem]];
-
-  // Keep one visible section label while leaving the actual services at the
-  // first menu level. This avoids the old stack of nested enhancement menus
-  // without making the feature set look like unrelated menu items.
   NSMenuItem *section = [[NSMenuItem alloc] initWithTitle:@"✦ Enhancements"
                                                     action:nil
                                              keyEquivalent:@""];
@@ -838,9 +780,6 @@ static void RebuildEnhancementMenu(void) {
     empty.enabled = NO;
     [menu addItem:empty];
   }
-
-  // Keep the sign-in action beside the dashboard action. Users should never
-  // have to open a second submenu to connect the ChatGPT Web bridge.
   for (NSDictionary *enhancement in LoadEnhancementManifest()) {
     if (![enhancement[@"id"] isEqualToString:@"codex-chatgpt-web"] ||
         !EnhancementEnabled(enhancement[@"id"]) ||
@@ -919,15 +858,10 @@ static __attribute__((unused)) void InstallEnhancementStatusItem(void) {
   gEnhancementStatusItem = [[NSStatusBar systemStatusBar]
     statusItemWithLength:NSVariableStatusItemLength];
   if (!gEnhancementStatusItem) return;
-  // Match the ChatGPT mark used by the surrounding app. The tooltip
-  // distinguishes this service menu from the official app's own quit menu.
   NSImage *icon = ChatGPTTemplateImage();
   if (icon) {
     gEnhancementStatusItem.button.image = icon;
     gEnhancementStatusItem.button.imageScaling = NSImageScaleProportionallyDown;
-    // The official ChatGPT app can be running beside this wrapper and owns a
-    // nearly identical status icon. Keep the familiar mark, but label this
-    // item so users cannot accidentally open ChatGPT's "Quit ChatGPT" menu.
     gEnhancementStatusItem.button.title = @" Codex";
     gEnhancementStatusItem.button.imagePosition = NSImageLeft;
   } else {
@@ -939,12 +873,8 @@ static __attribute__((unused)) void InstallEnhancementStatusItem(void) {
 }
 
 static void ShowEnhancementSettings(void) {
-  // The SwiftUI command center (launcher/EnhancementHub.swift) owns the
-  // settings window; it shares this process, bundle, and defaults domain.
   ShowEnhancementHub();
 }
-
-// ─── Enhancement lifecycle ──────────────────────────────────────
 
 static BOOL gEnhancementsStarted = NO;
 static BOOL gEnhancementsStopping = NO;
@@ -956,10 +886,6 @@ static NSMutableDictionary<NSString *, NSNumber *> *gAdoptedEnhancementPIDs = ni
 static NSMutableArray<NSTask *> *gConnectionTasks = nil;
 static BOOL gEnhancementPreflightRequired = NO;
 static BOOL gEnhancementPreflightComplete = YES;
-
-// Async-signal-safe PID tracking so a raw SIGTERM/SIGINT/SIGHUP (AppKit only
-// delivers applicationWillTerminate: on ordinary quit paths) still stops every
-// enhancement instead of orphaning it.
 static pid_t gEnhancementPids[32];
 static int gEnhancementPidCount = 0;
 
@@ -984,9 +910,6 @@ static void HandleTerminationSignal(int signalNumber) {
   for (int index = 0; index < gEnhancementPidCount; index++) {
     kill(gEnhancementPids[index], SIGTERM);
   }
-  // The runtime owns Chromium helpers and the app-server. Put it in its own
-  // process group so a launcher signal cannot leave profile-locking children
-  // behind to race the next launch.
   if (gPrimaryRuntimePID > 0) {
     kill(-gPrimaryRuntimePID, SIGTERM);
     kill(gPrimaryRuntimePID, SIGTERM);
@@ -1014,8 +937,6 @@ static void RemoveEnhancementPID(NSString *identifier) {
   if (identifier.length == 0) return;
   [[NSFileManager defaultManager] removeItemAtPath:EnhancementPIDPath(identifier) error:nil];
 }
-
-// Forward declaration (defined later in this file).
 static BOOL CreatePrivateDirectory(NSString *path, NSString **failure);
 static void TerminateProcessTreeByPID(pid_t rootPID);
 static NSArray<NSNumber *> *DescendantProcessIDs(pid_t rootPID);
@@ -1099,8 +1020,6 @@ static BOOL EnhancementAlreadyHealthy(NSDictionary *enhancement) {
   TrackEnhancementPid(pid);
   return YES;
 }
-
-// Forward declaration (defined later in this file)
 static BOOL CreatePrivateDirectory(NSString *path, NSString **failure);
 static BOOL RuntimeIsRunning(void);
 
@@ -1146,10 +1065,6 @@ static BOOL LaunchEnhancementCommand(NSDictionary *enhancement,
   if ([identifier isEqualToString:@"opencodex"]) {
     environment[@"OPENCODEX_HOME"] = PrepareOpenCodexHome(supportPath);
   } else if ([identifier isEqualToString:@"codex-chatgpt-web"]) {
-    // The bridge reads the account owned by this side-by-side Codex runtime.
-    // Browser/session state remains in a separate bridge home. Never copy the
-    // official ~/.codex OAuth file: duplicated refresh tokens can invalidate
-    // either application while both are running.
     environment[@"CODEX_HOME"] =
       [supportPath stringByAppendingPathComponent:kCodexHomeName];
     environment[@"CODEX_CHATGPT_WEB_HOME"] = EnhancementCodexHome(enhancement, supportPath);
@@ -1250,9 +1165,6 @@ static BOOL StartEnhancements(void) {
     return NO;
   }
   if (gEnhancementsStarted) {
-    // A failed cold launch must remain retryable. The old early return left
-    // the supervisor believing the stack was live even when a service process
-    // never started, so reopen/refresh could never recover it.
     for (NSDictionary *enhancement in LoadEnhancementManifest()) {
       NSString *identifier = enhancement[@"id"];
       if (!EnhancementEnabled(identifier) ||
@@ -1572,10 +1484,6 @@ static BOOL RequiredEnhancementsHealthy(NSString **failure) {
   }
   return YES;
 }
-
-// Called directly by the SwiftUI settings panel. Optional services are
-// applied immediately; required services ignore disable requests so the UI
-// cannot persist a configuration that makes every Codex request fail.
 void SetEnhancementRuntimeEnabled(const char *identifierCString, int enabledValue) {
   if (!identifierCString) return;
   NSString *identifier = [NSString stringWithUTF8String:identifierCString];
@@ -1677,9 +1585,6 @@ static BOOL RuntimeMatchesPayload(NSURL *runtimeURL, NSURL *payloadURL) {
   NSDictionary *runtimeInfo = RuntimeInfo(runtimeURL);
   NSDictionary *payloadInfo = RuntimeInfo(payloadURL);
   if (!runtimeInfo || !payloadInfo) return NO;
-
-  // Bundle version is the update boundary. The identity and display version checks
-  // also prevent an old colliding ChatGPT runtime from being treated as current.
   NSArray<NSString *> *keys = @[
     @"CFBundleIdentifier",
     @"CFBundleVersion",
@@ -1798,8 +1703,6 @@ static NSURL *EnsureRuntime(NSURL *runtimeURL, NSURL *legacyRuntimeURL,
   BOOL legacyPathExists = [fileManager fileExistsAtPath:legacyRuntimeURL.path];
   if (!runtimePathExists && legacyPathExists) {
     if (RuntimeIsRunning()) {
-      // A live process must keep its original bundle path until it exits. The
-      // next cold launch performs the atomic rename before updating resources.
       runtimeURL = legacyRuntimeURL;
     } else if (rename(legacyRuntimeURL.fileSystemRepresentation,
                       runtimeURL.fileSystemRepresentation) != 0) {
@@ -1812,8 +1715,6 @@ static NSURL *EnsureRuntime(NSURL *runtimeURL, NSURL *legacyRuntimeURL,
       return nil;
     }
   } else if (runtimePathExists && legacyPathExists && !RuntimeIsRunning()) {
-    // A completed migration can leave an obsolete copy after an interrupted
-    // update. It contains no profile data, so remove it once no runtime is live.
     [fileManager removeItemAtURL:legacyRuntimeURL error:nil];
   }
 
@@ -1829,8 +1730,6 @@ static NSURL *EnsureRuntime(NSURL *runtimeURL, NSURL *legacyRuntimeURL,
 
   if (needsInstall) {
     if (hasRuntime && RuntimeIsRunning()) {
-      // Never replace resources under a live Electron process. The embedded
-      // payload remains available and is installed after Codex has quit.
       result = YES;
     } else if (!hasPayload) {
       if (failure) *failure = [NSString stringWithFormat:
@@ -1870,9 +1769,6 @@ static BOOL AcquireLauncherLock(void) {
   NSString *supportPath = [NSHomeDirectory() stringByAppendingPathComponent:kSupportDirectory];
   if (!CreatePrivateDirectory(supportPath, nil)) return NO;
   NSString *lockPath = [supportPath stringByAppendingPathComponent:@"launcher.lock"];
-  // The embedded Electron runtime must not inherit this descriptor. If it did,
-  // quitting the launcher left the singleton lock held by the child and every
-  // subsequent app launch incorrectly exited as "already running".
   gLauncherLockFD = open(lockPath.fileSystemRepresentation,
                          O_CREAT | O_RDWR | O_CLOEXEC,
                          0600);
@@ -1935,8 +1831,6 @@ static __attribute__((unused)) BOOL LinkSharedCodexPath(NSString *sourcePath,
       return NO;
     }
   } else if ([fileManager fileExistsAtPath:destinationPath]) {
-    // Merge any desktop-only session files into the shared CLI home once,
-    // then replace the private copy with a symlink so both stay in sync.
     if (expectDirectory) {
       NSDirectoryEnumerator *enumerator =
         [fileManager enumeratorAtPath:destinationPath];
@@ -2015,10 +1909,6 @@ static BOOL IsolatePrivateCodexPath(NSString *sourcePath,
       @"The source Codex path %@ has the wrong type.", sourcePath];
     return NO;
   }
-
-  // Older builds linked the private runtime's sessions into ~/.codex. Detach
-  // only that private symlink before copying a snapshot, leaving the native
-  // ChatGPT app and CLI completely independent from this runtime's writers.
   NSDictionary *attributes = [fileManager attributesOfItemAtPath:destinationPath error:nil];
   if ([attributes[NSFileType] isEqualToString:NSFileTypeSymbolicLink]) {
     NSError *removeError = nil;
@@ -2069,9 +1959,6 @@ static BOOL IsolatePrivateCodexPath(NSString *sourcePath,
 static BOOL SeedPrivateCodexHome(NSString *codexHomePath, NSString **failure) {
   NSFileManager *fileManager = NSFileManager.defaultManager;
   NSString *sourceHome = [NSHomeDirectory() stringByAppendingPathComponent:@".codex"];
-
-  // Remove the temporary local-key mode used by the broken intermediate build
-  // so the user gets the normal ChatGPT account login on this launch.
   NSString *authPath = [codexHomePath stringByAppendingPathComponent:@"auth.json"];
   NSData *authData = [NSData dataWithContentsOfFile:authPath];
   NSDictionary *auth = authData.length > 0
@@ -2091,14 +1978,6 @@ static BOOL SeedPrivateCodexHome(NSString *codexHomePath, NSString **failure) {
     chmod(quarantinePath.fileSystemRepresentation, 0600);
     NSLog(@"[CodexLauncher] removed temporary local auth sentinel at %@", quarantinePath);
   }
-
-  // Builds before the auth-isolation fix copied ~/.codex/auth.json here. Do
-  // not let that legacy credential remain active: refresh-token rotation from
-  // the custom app can invalidate the official Codex/ChatGPT session too.
-  // v1 only quarantined credentials that existed before the first isolation
-  // marker. A credential left by that intermediate build is still untrusted:
-  // it may be a rotated copy of the official Codex refresh token. Require one
-  // clean, user-initiated login before allowing the private runtime to use it.
   NSString *authMigrationMarker = [codexHomePath stringByAppendingPathComponent:@".auth-isolated-v2"];
   if (![fileManager fileExistsAtPath:authMigrationMarker]) {
     NSString *legacyAuthPath = [codexHomePath stringByAppendingPathComponent:@"auth.json"];
@@ -2122,12 +2001,6 @@ static BOOL SeedPrivateCodexHome(NSString *codexHomePath, NSString **failure) {
     }
     chmod(authMigrationMarker.fileSystemRepresentation, 0600);
   }
-
-  // v2 protected fresh installs, but it intentionally preserved a credential
-  // created after the first migration. OpenCodex does not need ChatGPT OAuth;
-  // clear one last persisted private session so an old/rotated refresh token
-  // cannot continue invalidating the official ChatGPT app's session. After
-  // this marker, a user-initiated private login is preserved normally.
   NSString *authIsolationResetMarker = [codexHomePath
     stringByAppendingPathComponent:@".auth-isolated-v3"];
   if (![fileManager fileExistsAtPath:authIsolationResetMarker]) {
@@ -2152,10 +2025,6 @@ static BOOL SeedPrivateCodexHome(NSString *codexHomePath, NSString **failure) {
     }
     chmod(authIsolationResetMarker.fileSystemRepresentation, 0600);
   }
-
-  // Seed user preferences once, but never duplicate OAuth credentials. The
-  // side-by-side runtime owns an independent login so refresh-token rotation
-  // cannot sign the official Codex app out (or vice versa).
   for (NSString *name in @[@"config.toml"]) {
     NSString *sourcePath = [sourceHome stringByAppendingPathComponent:name];
     NSString *destinationPath = [codexHomePath stringByAppendingPathComponent:name];
@@ -2204,14 +2073,7 @@ static BOOL SeedPrivateCodexHome(NSString *codexHomePath, NSString **failure) {
     if (failure) *failure = @"The private Codex model catalog route could not be configured safely.";
     return NO;
   }
-  // The OpenCodex post-start sync can finish just after the runtime launch
-  // gate. The delegate waits for a ready source cache; this non-fatal retry
-  // keeps a slow first sync from preventing Codex from opening.
   SynchronizePrivateRuntimeModelCache(supportPath, codexHomePath);
-
-  // Keep this runtime fully independent from the native ChatGPT app. The
-  // previous symlink strategy made two app-servers write the same rollout
-  // files and was a common source of corruption and lockups.
   if (!IsolatePrivateCodexPath([sourceHome stringByAppendingPathComponent:@"sessions"],
                                [codexHomePath stringByAppendingPathComponent:@"sessions"],
                                YES,
@@ -2243,8 +2105,6 @@ static void MonitorPrimaryRuntime(pid_t pid) {
   gPrimaryRuntimeExitSource = source;
   dispatch_source_set_event_handler(source, ^{
     int status = 0;
-    // The root exited; its app-server/helpers may still be alive in the
-    // runtime's private process group.
     kill(-pid, SIGTERM);
     waitpid(pid, &status, WNOHANG);
     if (gPrimaryRuntimePID != pid) return;
@@ -2308,10 +2168,6 @@ static BOOL LaunchRuntime(NSArray<NSString *> *forwardedArguments, NSString **fa
     NSMutableArray<NSString *> *arguments = [NSMutableArray arrayWithObjects:
       runtimePath,
       [@"--user-data-dir=" stringByAppendingString:profilePath],
-      // The private, re-signed runtime must not prompt for the official
-      // ChatGPT keychain item on every rebuild. Its profile is already
-      // isolated under CodexDesktop-Rebuild, so use Chromium's local store
-      // for runtime-only secrets and keep startup non-interactive.
       @"--password-store=basic",
       @"--use-mock-keychain",
       nil];
@@ -2370,10 +2226,6 @@ static void ActivateRuntimeApplication(NSUInteger attempt) {
     [application activateWithOptions:NSApplicationActivateIgnoringOtherApps];
     return;
   }
-
-  // Electron needs a short interval to register its application bundle after
-  // posix_spawn returns; keep the wrapper from leaving another app's menu bar
-  // active during that handoff.
   if (attempt < 20) {
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.25 * NSEC_PER_SEC)),
                    dispatch_get_main_queue(), ^{
@@ -2411,9 +2263,6 @@ static void ActivateRuntimeApplication(NSUInteger attempt) {
 
 - (void)applicationDidFinishLaunching:(NSNotification *)notification {
   (void)notification;
-
-  // This hidden process is the lifetime owner/supervisor for the runtime and
-  // local services. It must remain alive even while no native window is open.
   [NSProcessInfo.processInfo disableAutomaticTermination:
     @"Codex supervises its private runtime and local model services"];
   [NSProcessInfo.processInfo disableSuddenTermination];
@@ -2422,25 +2271,11 @@ static void ActivateRuntimeApplication(NSUInteger attempt) {
        selector:@selector(workspaceApplicationDidTerminate:)
            name:NSWorkspaceDidTerminateApplicationNotification
          object:nil];
-
-  // Migrate machines that ran an older build where the private runtime briefly
-  // owned this scheme. The launcher is the only safe entry point because it
-  // establishes the isolated profile before Electron's singleton lock.
   ClaimLauncherURLScheme();
-
-  // The embedded Codex runtime owns the visible tray item. Its upstream
-  // Electron menu is patched to include the enhancements, while the native
-  // launcher menu remains available only as a fallback for older builds.
-  // Start the service layer immediately. It must not depend on the Electron
-  // window successfully launching, and each service is supervised independently.
   StartEnhancements();
 
   if (gShowSettingsOnLaunch) [self showSettingsAction:nil];
   if (gCaptureHubOnLaunch) CaptureHubWindow();
-
-  // GURL is normally delivered before didFinishLaunching. One short run-loop
-  // grace period also covers LaunchServices versions that enqueue it immediately
-  // afterward, without adding noticeable latency to an ordinary app launch.
   [self performSelector:@selector(performInitialLaunch)
              withObject:nil
              afterDelay:0.10];
@@ -2463,14 +2298,7 @@ static void ActivateRuntimeApplication(NSUInteger attempt) {
 }
 
 - (void)runtimeProcessDidExit {
-  // A catalog refresh intentionally replaces only the private runtime. Every
-  // other runtime exit is a real app quit/crash, so tear down the supervisor
-  // and both local services instead of leaving background processes behind.
   if (_modelRefreshRestartPending || !_didPerformInitialLaunch) return;
-  // Electron can hand the isolated profile to a replacement process during
-  // startup or URL forwarding. The monitored PID may exit while that
-  // replacement is already serving the visible window; do not kill the
-  // service owner in that handoff.
   if (RuntimeIsRunning()) return;
   [NSApp terminate:nil];
 }
@@ -2541,28 +2369,18 @@ static void ActivateRuntimeApplication(NSUInteger attempt) {
     [_pendingURLs addObject:urlString];
     return;
   }
-
-  // The launcher deliberately stays alive as a hidden LSUIElement. A warm GURL
-  // therefore creates another runtime process with the same isolated profile;
-  // Electron forwards its argv to the already-running Codex instance.
   [self launchWithArguments:@[urlString]];
 }
 
 - (void)performInitialLaunch {
   if (_didPerformInitialLaunch) return;
   if (gEnhancementPreflightRequired && !gEnhancementPreflightComplete) {
-    // Preflight only refreshes the model catalog; it is not part of the
-    // request path. Waiting for its one-shot child can strand the visible app
-    // behind a stale completion callback, even though the local services and
-    // last valid catalog are already usable.
     NSLog(@"[CodexLauncher] starting Codex without waiting for catalog preflight");
     gEnhancementPreflightComplete = YES;
   }
 
   NSString *requiredFailure = nil;
   if (!RequiredEnhancementsHealthy(&requiredFailure)) {
-    // Reconcile the supervisor state before waiting; this respawns a service
-    // whose initial launch failed or whose process exited before registration.
     StartEnhancements();
     if (_requiredServiceWaitAttempts++ < kRequiredServiceStartupAttempts) {
       dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.25 * NSEC_PER_SEC)),
@@ -2571,9 +2389,6 @@ static void ActivateRuntimeApplication(NSUInteger attempt) {
       });
       return;
     }
-    // Do not leave late-starting children orphaned if the bounded startup
-    // deadline is genuinely exceeded. A menu/reopen action can start a fresh,
-    // fully supervised attempt.
     StopEnhancements();
     _requiredServiceWaitAttempts = 0;
     ShowLaunchError(requiredFailure ?: @"A required enhancement service did not become ready.");
@@ -2648,8 +2463,6 @@ static void ActivateRuntimeApplication(NSUInteger attempt) {
   [self launchWithArguments:@[]];
 }
 
-// ─── Enhancement menu/settings actions ─────────────────────────
-
 - (void)openCodexAppAction:(id)sender {
   (void)sender;
   if (!_didPerformInitialLaunch) {
@@ -2688,10 +2501,6 @@ static void ActivateRuntimeApplication(NSUInteger attempt) {
 int main(int argc, const char *argv[]) {
   @autoreleasepool {
     SanitizeEnvironment();
-
-    // LaunchServices can start a second hidden launcher for an incoming URL.
-    // Keep one owner for the service ports and forward that URL to the warm
-    // instance instead of creating a second OpenCodex/bridge stack.
     if (!AcquireLauncherLock()) {
       NSURL *forwardURL = [NSURL URLWithString:@"codex-rebuild://open"];
       if (forwardURL) [[NSWorkspace sharedWorkspace] openURL:forwardURL];
@@ -2727,9 +2536,6 @@ int main(int argc, const char *argv[]) {
       initWithCommandLineArguments:arguments];
     gAppDelegate = launcherDelegate;
     application.delegate = launcherDelegate;
-
-    // Register before entering NSApplication's run loop so a cold-launch GURL
-    // cannot be consumed by AppKit before the launcher has installed a handler.
     [[NSAppleEventManager sharedAppleEventManager]
       setEventHandler:launcherDelegate
            andSelector:@selector(handleGetURLEvent:withReplyEvent:)

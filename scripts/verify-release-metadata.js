@@ -1,8 +1,4 @@
 #!/usr/bin/env node
-/**
- * Check that operational release metadata agrees across package.json, the
- * Homebrew Cask, README, and the latest release-notes heading.
- */
 "use strict";
 
 const fs = require("fs");
@@ -18,12 +14,10 @@ function collectMetadata(root = PROJECT_ROOT) {
   const packageJson = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
   const packageLock = JSON.parse(fs.readFileSync(path.join(root, "package-lock.json"), "utf8"));
   const cask = fs.readFileSync(path.join(root, "Casks", "codex-desktop.rb"), "utf8");
-  const readme = fs.readFileSync(path.join(root, "README.md"), "utf8");
   const releaseNotes = fs.readFileSync(path.join(root, "RELEASE_NOTES.md"), "utf8");
   const sha256sums = fs.readFileSync(path.join(root, "SHA256SUMS"), "utf8");
 
   const caskVersion = cask.match(/^\s*version\s+"([^"]+)"/m)?.[1] || null;
-  const readmeVersion = readme.match(/^## Current build \(([^)]+)\)/m)?.[1] || null;
   const releaseVersion = releaseNotes.match(/^# Codex Intel ([^ —]+)(?: —|$)/m)?.[1] || null;
   const packageVersion = packageJson.version || null;
   const lockVersion = packageLock.packages?.[""].version || packageLock.version || null;
@@ -56,9 +50,6 @@ function collectMetadata(root = PROJECT_ROOT) {
   if (caskSha256 && artifactSha256 && caskSha256 !== artifactSha256) {
     errors.push(`Cask sha256 ${caskSha256} differs from SHA256SUMS ${artifactSha256}`);
   }
-  if (readmeVersion && packageVersion && readmeVersion !== packageVersion) {
-    warnings.push(`README current build ${readmeVersion} differs from package.json ${packageVersion}`);
-  }
   if (releaseVersion && packageVersion && releaseVersion !== packageVersion) {
     warnings.push(`latest release notes ${releaseVersion} differs from package.json ${packageVersion}`);
   }
@@ -70,7 +61,6 @@ function collectMetadata(root = PROJECT_ROOT) {
     caskSha256,
     artifactName,
     artifactSha256,
-    readmeVersion,
     releaseVersion,
     errors,
     warnings,

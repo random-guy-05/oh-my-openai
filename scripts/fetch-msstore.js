@@ -1,17 +1,4 @@
 #!/usr/bin/env node
-/**
- * fetch-msstore.js — Microsoft Store MSIX/APPX 包下载器
- *
- * 从 Microsoft Store 获取应用包的直链下载地址
- * 基于 Windows Update SOAP API（fe3.delivery.mp.microsoft.com）
- *
- * 用法:
- *   node scripts/fetch-msstore.js <productId> [--ring <ring>] [--market <market>] [--download] [--filter <keyword>]
- *
- * 示例:
- *   node scripts/fetch-msstore.js 9plm9xgg6vks
- *   node scripts/fetch-msstore.js 9plm9xgg6vks --ring Retail --download --filter x64
- */
 
 const https = require("https");
 const { XMLParser } = require("fast-xml-parser");
@@ -44,7 +31,6 @@ const COOKIE_SOAP = `<Envelope xmlns:xsi="http://www.w3.org/2001/XMLSchema-insta
   </Body>
 </Envelope>`;
 
-// Device token — 硬编码的匿名设备票据（和原项目一致）
 const DEVICE_TOKEN =
   "dAA9AEUAdwBBAHcAQQBzAE4AMwBCAEEAQQBVADEAYgB5AHMAZQBtAGIAZQBEAFYAQwArADMAZgBtADcAbwBXAHkASAA3AGIAbgBnAEcAWQBtAEEAQQBMAGoAbQBqAFYAVQB2AFEAYwA0AEsAVwBFAC8AYwBDAEwANQBYAGUANABnAHYAWABkAGkAegBHAGwAZABjADEAZAAvAFcAeQAvAHgASgBQAG4AVwBRAGUAYwBtAHYAbwBjAGkAZwA5AGoAZABwAE4AawBIAG0AYQBzAHAAVABKAEwARAArAFAAYwBBAFgAbQAvAFQAcAA3AEgAagBzAEYANAA0AEgAdABsAC8AMQBtAHUAcgAwAFMAdQBtAG8AMABZAGEAdgBqAFIANwArADQAcABoAC8AcwA4ADEANgBFAFkANQBNAFIAbQBnAFIAQwA2ADMAQwBSAEoAQQBVAHYAZgBzADQAaQB2AHgAYwB5AEwAbAA2AHoAOABlAHgAMABrAFgAOQBPAHcAYQB0ADEAdQBwAFMAOAAxAEgANgA4AEEASABzAEoAegBnAFQAQQBMAG8AbgBBADIAWQBBAEEAQQBpAGcANQBJADMAUQAvAFYASABLAHcANABBAEIAcQA5AFMAcQBhADEAQgA4AGsAVQAxAGEAbwBLAEEAdQA0AHYAbABWAG4AdwBWADMAUQB6AHMATgBtAEQAaQBqAGgANQBkAEcAcgBpADgAQQBlAEUARQBWAEcAbQBXAGgASQBCAE0AUAAyAEQAVwA0ADMAZABWAGkARABUAHoAVQB0AHQARQBMAEgAaABSAGYAcgBhAGIAWgBsAHQAQQBUAEUATABmAHMARQBGAFUAYQBRAFMASgB4ADUAeQBRADgAagBaAEUAZQAyAHgANABCADMAMQB2AEIAMgBqAC8AUgBLAGEAWQAvAHEAeQB0AHoANwBUAHYAdAB3AHQAagBzADYAUQBYAEIAZQA4AHMAZwBJAG8AOQBiADUAQQBCADcAOAAxAHMANgAvAGQAUwBFAHgATgBEAEQAYQBRAHoAQQBYAFAAWABCAFkAdQBYAFEARQBzAE8AegA4AHQAcgBpAGUATQBiAEIAZQBUAFkAOQBiAG8AQgBOAE8AaQBVADcATgBSAEYAOQAzAG8AVgArAFYAQQBiAGgAcAAwAHAAUgBQAFMAZQBmAEcARwBPAHEAdwBTAGcANwA3AHMAaAA5AEoASABNAHAARABNAFMAbgBrAHEAcgAyAGYARgBpAEMAUABrAHcAVgBvAHgANgBuAG4AeABGAEQAbwBXAC8AYQAxAHQAYQBaAHcAegB5AGwATABMADEAMgB3AHUAYgBtADUAdQBtAHAAcQB5AFcAYwBLAFIAagB5AGgAMgBKAFQARgBKAFcANQBnAFgARQBJADUAcAA4ADAARwB1ADIAbgB4AEwAUgBOAHcAaQB3AHIANwBXAE0AUgBBAFYASwBGAFcATQBlAFIAegBsADkAVQBxAGcALwBwAFgALwB2AGUATAB3AFMAawAyAFMAUwBIAGYAYQBLADYAagBhAG8AWQB1AG4AUgBHAHIAOABtAGIARQBvAEgAbABGADYASgBDAGEAYQBUAEIAWABCAGMAdgB1AGUAQwBKAG8AOQA4AGgAUgBBAHIARwB3ADQAKwBQAEgAZQBUAGIATgBTAEUAWABYAHoAdgBaADYAdQBXADUARQBBAGYAZABaAG0AUwA4ADgAVgBKAGMAWgBhAEYASwA3AHgAeABnADAAdwBvAG4ANwBoADAAeABDADYAWgBCADAAYwBZAGoATAByAC8ARwBlAE8AegA5AEcANABRAFUASAA5AEUAawB5ADAAZAB5AEYALwByAGUAVQAxAEkAeQBpAGEAcABwAGgATwBQADgAUwAyAHQANABCAHIAUABaAFgAVAB2AEMAMABQADcAegBPACsAZgBHAGsAeABWAG0AKwBVAGYAWgBiAFEANQA1AHMAdwBFAD0AJgBwAD0A";
 
@@ -218,7 +204,6 @@ async function getCookie() {
 
   const parsed = parseXml(res.body);
 
-  // 深度搜索 EncryptedData
   const cookie = deepFind(parsed, "EncryptedData");
   if (!cookie) {
     throw new Error("无法从响应中提取 EncryptedData");
@@ -271,11 +256,9 @@ async function getFileList(cookie, categoryId, ring) {
     throw new Error(`SyncUpdates 失败: HTTP ${res.status}`);
   }
 
-  // 响应中的 XML 片段被 HTML-encoded，需要反转义
   let body = res.body.replace(/&lt;/g, "<").replace(/&gt;/g, ">");
   const parsed = parseXml(body);
 
-  // 提取 File 节点 → {name: {extension, size, digest}}
   const filesInfo = new Map();
   const files = deepFindAll(parsed, "File");
   for (const f of files) {
@@ -292,7 +275,6 @@ async function getFileList(cookie, categoryId, ring) {
     });
   }
 
-  // 提取 UpdateIdentity + PackageMoniker
   const updates = [];
   const updateInfos = deepFindAll(parsed, "UpdateInfo");
 
@@ -341,7 +323,6 @@ async function getDownloadUrl(updateID, revisionNumber, ring, digest) {
     if (fileDigest === digest && url) return url;
   }
 
-  // 如果 digest 匹配不到，返回第一个 URL
   for (const loc of locations) {
     const url = deepFind(loc, "Url");
     if (url && typeof url === "string" && url.startsWith("http")) return url;
@@ -465,7 +446,6 @@ async function main() {
     process.exit(0);
   }
 
-  // 解析参数
   let productId = args[0];
   let ring = "Retail";
   let market = "US";
@@ -493,7 +473,6 @@ async function main() {
     }
   }
 
-  // 清理 productId（可能传入了完整 URL）
   if (productId.includes("/")) {
     productId = productId.split("/").pop();
   }
@@ -505,10 +484,8 @@ async function main() {
   console.log(`   ProductID: ${productId}`);
   console.log(`   Ring: ${ring}\n`);
 
-  // Step 1: Cookie
   const cookie = await getCookie();
 
-  // Step 2: App Info
   const appInfo = await getAppInfo(productId, market);
 
   if (!appInfo.categoryId) {
@@ -516,7 +493,6 @@ async function main() {
     process.exit(1);
   }
 
-  // Step 3: File List
   const packages = await getFileList(cookie, appInfo.categoryId, ring);
 
   if (packages.length === 0) {
@@ -524,7 +500,6 @@ async function main() {
     process.exit(1);
   }
 
-  // Step 4: Get URLs
   console.log(`  [4/4] 获取下载链接...`);
   const results = [];
 
@@ -538,13 +513,11 @@ async function main() {
     results.push({ ...pkg, url });
   }
 
-  // 过滤
   let filtered = results;
   if (filter) {
     filtered = results.filter((r) => r.name.toLowerCase().includes(filter));
   }
 
-  // 输出结果
   console.log(`\n${"─".repeat(80)}`);
   console.log(`📋 ${appInfo.name} — 共 ${filtered.length} 个包\n`);
 
@@ -559,7 +532,6 @@ async function main() {
     console.log();
   }
 
-  // 下载
   if (doDownload) {
     const toDownload = filtered.filter((r) => r.url);
     if (toDownload.length === 0) {
@@ -580,14 +552,11 @@ async function main() {
     }
   }
 
-  // 导出 JSON 供其他脚本使用
   return filtered;
 }
 
-// 支持作为模块导入
 module.exports = { getCookie, getAppInfo, getFileList, getDownloadUrl };
 
-// CLI 直接运行
 if (require.main === module) {
   main().catch((e) => {
     console.error(`\n❌ 错误: ${e.message}`);

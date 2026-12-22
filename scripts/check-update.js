@@ -1,16 +1,4 @@
 #!/usr/bin/env node
-/**
- * check-update.js — Codex 版本检测工具
- *
- * 检查 macOS (Sparkle appcast) 和 Windows (MS Store) 的最新版本
- * 与本地记录对比，仅在有更新时输出
- *
- * 用法:
- *   node scripts/check-update.js              # 检查并对比
- *   node scripts/check-update.js --force      # 强制输出（即使无更新）
- *   node scripts/check-update.js --json       # JSON 输出
- *   node scripts/check-update.js --save       # 更新本地版本记录
- */
 
 const https = require("https");
 const { XMLParser } = require("fast-xml-parser");
@@ -57,7 +45,6 @@ async function checkAppcast(url, platformLabel) {
   });
   const parsed = parser.parse(res.body);
 
-  // 取第一个 item（最新版本）
   const items = parsed.rss?.channel?.item;
   const latest = Array.isArray(items) ? items[0] : items;
 
@@ -78,7 +65,6 @@ async function checkAppcast(url, platformLabel) {
 }
 
 async function checkWindowsVersion() {
-  // 动态加载 fetch-msstore 的模块 API
   const msstore = require("./fetch-msstore");
 
   const cookie = await msstore.getCookie();
@@ -98,12 +84,10 @@ async function checkWindowsVersion() {
     throw new Error("MS Store 未返回任何包");
   }
 
-  // 从包名提取版本: OpenAI.Codex_26.325.2171.0_x64__xxx.msix
   const pkg = packages[0];
   const versionMatch = pkg.name.match(/_(\d+\.\d+\.\d+(?:\.\d+)?)_/);
   const version = versionMatch ? versionMatch[1] : "unknown";
 
-  // 获取下载链接
   const url = await msstore.getDownloadUrl(
     pkg.updateID,
     pkg.revisionNumber,
@@ -159,7 +143,6 @@ async function main() {
     }
   }
 
-  // JSON 输出模式
   if (jsonOutput) {
     const output = {
       timestamp: new Date().toISOString(),
@@ -169,7 +152,6 @@ async function main() {
     };
     console.log(JSON.stringify(output, null, 2));
   } else {
-    // 人类可读输出
     const toShow = force ? results : updates;
 
     if (toShow.length === 0 && !force) {
@@ -196,7 +178,6 @@ async function main() {
     }
   }
 
-  // 保存版本记录
   if (doSave && results.length > 0) {
     const newSaved = { ...saved };
     for (const r of results) {
@@ -210,7 +191,6 @@ async function main() {
     if (!quiet) console.log(`💾 版本记录已保存到 ${VERSION_FILE}`);
   }
 
-  // 退出码: 0=有更新, 1=无更新（方便 CI 使用）
   if (!force && updates.length === 0) process.exitCode = 1;
 
   return { results, updates };

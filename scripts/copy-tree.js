@@ -3,7 +3,6 @@
 const fs = require("node:fs");
 const path = require("node:path");
 
-// Don't follow symlinks out of a downloaded app bundle.
 function copyTree(source, destination, excluded) {
   fs.mkdirSync(destination, { recursive: true });
   let count = 0;

@@ -25,16 +25,9 @@ const CODEX_DOCK_ICON_RESOURCE_NAMES = [
 ];
 const WRAPPER_ID = "io.haleclipse.codexdesktop.launcher";
 const RUNTIME_ID = "io.haleclipse.codexdesktop.runtime";
-// Ad-hoc signatures otherwise default their designated requirement to a CDHash,
-// which changes whenever the ASAR changes and makes macOS ask for Keychain
-// permission again after every rebuild. Keep the private runtime identity stable.
 const RUNTIME_DESIGNATED_REQUIREMENT = `=designated => identifier "${RUNTIME_ID}"`;
 const SOURCE_RUNTIME_IDS = new Set(["com.openai.codex", RUNTIME_ID]);
 
-// Entitlements extracted from the official OpenAI app are team-bound (Apple
-// Team ID 2DC432GLL2). Re-signing ad-hoc with those entitlements makes AMFI
-// kill the runtime at exec (SIGKILL before any output), so strip team-bound
-// keys and opt out of library validation — mirroring build-from-upstream.js.
 const OPENAI_TEAM_ID = "2DC432GLL2";
 const TEAM_BOUND_ENTITLEMENTS = new Set([
   "com.apple.application-identifier",
@@ -65,9 +58,6 @@ function sanitizeEntitlements(entitlements) {
     if (valueContainsTeamIdentifier(value)) continue;
     sanitized[key] = value;
   }
-  // Hardened-runtime library validation requires matching Apple Team IDs.
-  // Ad-hoc signatures have no Team ID, so opt out or dyld rejects the
-  // separately signed framework before startup.
   sanitized["com.apple.security.cs.disable-library-validation"] = true;
   for (const key of REQUIRED_LOCAL_ENTITLEMENTS) {
     if (sanitized[key] !== true) throw new Error(`Required upstream entitlement is missing: ${key}`);
@@ -170,8 +160,6 @@ function runtimeContentHash(runtimeApp, infoPath) {
     }
   }
 
-  // Include the customized root metadata before the fingerprint itself is added,
-  // avoiding a circular hash while still detecting every meaningful plist edit.
   hash.update("P\0Contents/Info.plist\0");
   hash.update(fs.readFileSync(infoPath));
   for (const entry of fs.readdirSync(runtimeApp).sort()) {
@@ -255,9 +243,6 @@ async function main() {
 
   const { runtimeApp, skipDmg, skipPayload } = parseArguments(process.argv.slice(2));
   const sourceInfo = path.join(runtimeApp, "Contents", "Info.plist");
-  // The source may be the original upstream app (executable ChatGPT) or a
-  // previously built side-by-side runtime (executable already renamed Codex).
-  // Resolve the real name instead of hardcoding it.
   const sourceExecutableName = plistValue(sourceInfo, "CFBundleExecutable") || "ChatGPT";
   const sourceExecutable = path.join(runtimeApp, "Contents", "MacOS", sourceExecutableName);
   const sourceIcon = path.join(runtimeApp, "Contents", "Resources", "electron.icns");
@@ -283,9 +268,6 @@ async function main() {
 
   const version = plistValue(sourceInfo, "CFBundleShortVersionString");
   const build = plistValue(sourceInfo, "CFBundleVersion");
-  // ChatGPT's web shell validates the native client build number. Keep the
-  // exact upstream value; side-by-side updates are keyed by bundle identity
-  // plus CodexRebuildContentSHA256, not by inventing a build suffix.
   const customBuild = build;
   const sourceCliHash = sha256(sourceCli);
   const outputRoot = path.join(OUT_DIR, "side-by-side-mac-x64");
@@ -318,10 +300,6 @@ async function main() {
     sanitizeEntitlementsFile(sourceEntitlements);
     run("/usr/bin/ditto", [runtimeApp, uniqueRuntimeApp]);
 
-    // Preserve the upstream ASAR package identity. The renderer uses it to
-    // select Codex routes and changing it makes AppRoutes throw during startup.
-    // Side-by-side isolation is provided by the private bundle identifier,
-    // renamed executable, CODEX_HOME, and explicit Electron user-data path.
 
     if (sourceExecutableName !== "Codex") {
       fs.renameSync(path.join(uniqueRuntimeApp, "Contents", "MacOS", sourceExecutableName),
@@ -353,10 +331,6 @@ async function main() {
       path.join(uniqueRuntimeResources, "Assets.car"));
 
     const runtimeAsar = path.join(uniqueRuntimeResources, "app.asar");
-    // The native launcher owns the single right-side menu-bar item. The
-    // upstream runtime also creates a macOS status item whose menu ends at
-    // "Quit ChatGPT"; disable that item in the packaged runtime so clicks do
-    // not land on a second, incomplete menu.
     const useEmbeddedElectronTray = true;
     if (fs.existsSync(runtimeAsar)) {
       console.log("   [asar] integrating optional embedded tray menu");
@@ -578,10 +552,6 @@ function appendEnhancementsToApplicationMenu(menu, elModule) {
 }
 `;
             const targetPattern = "return[...h,...h.length>0?[{type:`separator`}]:[]";
-            // The native launcher owns the single right-side menu-bar item.
-            // Do not inject a second Electron tray: it duplicates the menu and
-            // routes Settings through LaunchServices, which can create another
-            // runtime process when the wrapper is already warm.
             if (useEmbeddedElectronTray && mainCode.includes("codex-rebuild:enhancements-tray-v1")) {
               console.log(`   [asar] enhancement tray already integrated in ${file}`);
             } else if (useEmbeddedElectronTray && mainCode.includes(targetPattern)) {
@@ -601,10 +571,6 @@ function appendEnhancementsToApplicationMenu(menu, elModule) {
                 "this.tray.on(`click`,()=>{this.consumeIgnoredNativeTrayClick()||this.openNativeTrayMenu()})",
                 "this.tray.on(`click`,()=>{this.updatePersistentTrayMenu();this.consumeIgnoredNativeTrayClick()||this.openNativeTrayMenu()})"
               );
-              // The native macOS status-item addon only understands the
-              // upstream menu schema, which currently ends at Quit ChatGPT.
-              // Force the Electron tray implementation so this same
-              // right-side icon renders the enhancement submenu.
               mainCode = mainCode.replace(
                 "process.platform===`darwin`&&e.getNativeStatusItemState!=null&&e.getComputerUseServiceProcessIdentifier!=null&&e.onNativeStatusItemMenuAction!=null",
                 "false"
@@ -627,8 +593,6 @@ function appendEnhancementsToApplicationMenu(menu, elModule) {
     const contentHash = runtimeContentHash(uniqueRuntimeApp, uniqueRuntimeInfo);
     replacePlistString(uniqueRuntimeInfo, "CodexRebuildContentSHA256", contentHash);
 
-    // Sign only the outer runtime bundle. Every nested signature, including the
-    // official Codex CLI, stays byte-for-byte identical to the source runtime.
     run("/usr/bin/codesign", [
       "--force", "--sign", "-", "--timestamp=none", "--options", "runtime",
       "--entitlements", sourceEntitlements,

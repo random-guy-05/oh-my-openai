@@ -4,8 +4,6 @@ import Foundation
 import SwiftUI
 import WebKit
 
-// MARK: - Colors
-
 enum CodexTheme {
   static let accentBlue = Color(red: 0.15, green: 0.50, blue: 1.00)
   static let successGreen = Color(red: 0.13, green: 0.77, blue: 0.37)
@@ -63,8 +61,6 @@ enum CodexTheme {
     dark: NSColor(white: 0.52, alpha: 1.0)
   )
 }
-
-// MARK: - Models
 
 struct Enhancement: Identifiable, Decodable {
   let id: String
@@ -175,8 +171,6 @@ enum EnhancementHealth: Equatable {
   }
 }
 
-// MARK: - Navigation
-
 enum NavigationSection: String, CaseIterable, Identifiable {
   case extensions = "Extensions"
   case analytics = "Usage Analytics"
@@ -193,8 +187,6 @@ enum NavigationSection: String, CaseIterable, Identifiable {
   }
 }
 
-// MARK: - State Management
-
 private let kEnabledKey = "OMOEEnhancementsEnabled"
 private let kViewKey = "OMOEEnhancementsView"
 
@@ -206,8 +198,6 @@ final class HubState: ObservableObject {
   @Published var views: [String: String] = HubState.loadViews()
   @Published var selectedSection: NavigationSection = .extensions
   @Published var health: [String: EnhancementHealth] = [:]
-
-  // A slow service must not queue duplicate probes on consecutive timer ticks.
   private var healthRefreshInFlight: [String: UUID] = [:]
 
   private static func loadEnabled() -> [String: Bool] {
@@ -342,8 +332,6 @@ final class HubState: ObservableObject {
   }
 
 }
-
-// MARK: - Action Dispatcher
 
 enum HubActions {
   private static let supportDirectory = FileManager.default.homeDirectoryForCurrentUser
@@ -543,8 +531,6 @@ enum HubActions {
   }
 }
 
-// MARK: - Web Window Controller
-
 final class WebWindow: NSObject, NSWindowDelegate, WKNavigationDelegate {
   static let shared = WebWindow()
   private var windows: [String: NSWindow] = [:]
@@ -607,8 +593,6 @@ final class WebWindow: NSObject, NSWindowDelegate, WKNavigationDelegate {
   }
 }
 
-// MARK: - Hub Window Controller
-
 final class HubWindow: NSObject, NSWindowDelegate {
   static let shared = HubWindow()
   private var window: NSWindow?
@@ -648,8 +632,6 @@ final class HubWindow: NSObject, NSWindowDelegate {
   }
 }
 
-// MARK: - Root View
-
 struct HubRootView: View {
   let enhancements: [Enhancement]
   let initialSection: NavigationSection
@@ -685,8 +667,6 @@ struct HubRootView: View {
     }
   }
 }
-
-// MARK: - Sidebar
 
 struct SidebarView: View {
   let enhancements: [Enhancement]
@@ -761,8 +741,6 @@ struct SidebarView: View {
   }
 }
 
-// MARK: - Detail Content View
-
 struct DetailContentView: View {
   let enhancements: [Enhancement]
   @ObservedObject var state: HubState
@@ -818,8 +796,6 @@ struct DetailContentView: View {
     }
   }
 }
-
-// MARK: - Extension Card
 
 struct ExtensionCard: View {
   let enhancement: Enhancement
@@ -942,8 +918,6 @@ struct ExtensionCard: View {
   }
 }
 
-// MARK: - Usage Analytics Dashboard
-
 struct AnalyticsDashboardView: View {
   let dashboard: Enhancement?
   @ObservedObject var state: HubState
@@ -1002,8 +976,6 @@ struct AnalyticsDashboardView: View {
     }
   }
 }
-
-// MARK: - Environment View
 
 struct EnvironmentView: View {
   private let supportDir = FileManager.default.homeDirectoryForCurrentUser
@@ -1078,8 +1050,6 @@ struct PathRow: View {
   }
 }
 
-// MARK: - Manifest Loader
-
 func loadEnhancements() -> [Enhancement] {
   let manifestPaths = [
     Bundle.main.bundleURL.appendingPathComponent("Contents/Resources/enhancements/manifest.json"),
@@ -1100,8 +1070,6 @@ func loadEnhancements() -> [Enhancement] {
   }
   return []
 }
-
-// MARK: - Objective-C Interop
 
 @_cdecl("ShowEnhancementHub")
 public func ShowEnhancementHub() {

@@ -2,6 +2,10 @@
 
 The launcher packages the official Intel app alongside local services. The build expects an x86_64 runtime with bundle ID `com.openai.codex`. The commands below use `/Applications/ChatGPT.app`.
 
+The Intel build is ad-hoc signed and lacks Apple notarization. The [cask](Casks/codex-desktop.rb) clears quarantine and opens the app on install. Check [SHA256SUMS](SHA256SUMS) and any installed Codex app first. Back up private runtime data before uninstalling with `--zap`.
+
+The independent launcher uses the MIT license. [Third-party licenses](THIRD_PARTY_NOTICES.md) apply separately.
+
 ## Architecture
 
 The wrapper app (`out/side-by-side-mac-x64/Codex.app`) embeds:

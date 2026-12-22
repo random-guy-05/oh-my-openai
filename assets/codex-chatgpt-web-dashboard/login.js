@@ -1,11 +1,5 @@
 #!/usr/bin/env bun
 
-// Managed, non-terminal ChatGPT Web login flow.
-// The upstream CLI's browser-only login waits for the user to quit its
-// temporary Chrome instance. That is a poor fit for a menu-bar app, so this
-// wrapper watches the isolated profile until the ChatGPT composer is visible,
-// persists the session, closes only that temporary browser, and then lets the
-// upstream CLI finish its normal setup/configuration work.
 
 import { cpSync, mkdirSync, readFileSync, renameSync, writeFileSync, existsSync } from "node:fs";
 import { homedir } from "node:os";
@@ -50,9 +44,6 @@ function seedLoginProfile() {
   }
   const targetProfile = join(loginProfile, "Default");
   mkdirSync(targetProfile, { recursive: true, mode: 0o700 });
-  // Seed only the files needed to reuse a signed-in web session. Copying the
-  // entire Chrome profile would unnecessarily duplicate history, extensions,
-  // caches, and saved form data into this app-owned profile.
   for (const relativePath of [
     "Preferences",
     "Secure Preferences",
@@ -211,9 +202,6 @@ async function waitForComposer(client, sessionId) {
   while (Date.now() < deadline) {
     try {
       const state = await evaluate(client, sessionId, expression);
-      // The temporary window is expected to be logged out at first. Keep it
-      // open so the user can complete their own ChatGPT sign-in; throwing here
-      // closed the window before credentials could be entered.
       if (!state?.loggedOut && state?.composerVisible && state?.pageReady) {
         authenticatedSince ??= Date.now();
         if (Date.now() - authenticatedSince >= 2_000) return;
@@ -327,9 +315,6 @@ async function login() {
     try { chrome.kill("SIGTERM"); } catch {}
   }
 
-  // Keep the isolated profile so the one-time sign-in is remembered for the
-  // next Connect click. The dashboard owns bridge restart/configuration; this
-  // login helper never invokes the upstream terminal-style setup workflow.
   log("ChatGPT Web is connected.");
 }
 

@@ -1,18 +1,4 @@
 #!/usr/bin/env node
-/**
- * Read upstream version from extracted ASAR and update root package.json.
- *
- * Upstream package.json contains:
- *   "version": "26.325.21211"
- *   "codexBuildNumber": "1255"
- *
- * This script copies the upstream version, build, flavor, and Sparkle metadata
- * into the root package.json and prints the version to stdout for CI capture.
- *
- * Usage:
- *   node scripts/bump-version.js           # Update package.json and print version
- *   node scripts/bump-version.js --dry-run # Print version without modifying
- */
 const fs = require("fs");
 const path = require("path");
 
@@ -30,7 +16,6 @@ function findUpstreamPkg() {
     const p = path.join(SRC_DIR, ...segments);
     if (fs.existsSync(p)) return p;
   }
-  // Legacy fallback
   const legacy = path.join(SRC_DIR, "package.json");
   if (fs.existsSync(legacy)) return legacy;
   return null;
@@ -59,7 +44,6 @@ function main() {
   console.log(`   build:    ${buildNumber}`);
 
   if (dryRun) {
-    // Print just the version for CI capture
     process.stdout.write(version);
     return;
   }
@@ -84,7 +68,6 @@ function main() {
   console.log(`   ${oldVersion} -> ${version}`);
   console.log("   [ok] package.json updated");
 
-  // Print version to stdout (last line) for CI
   process.stdout.write(version);
 }
 

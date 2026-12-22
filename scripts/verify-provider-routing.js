@@ -22,9 +22,6 @@ function listen(server) {
   });
 }
 
-// A newly copied/signed Bun + OpenCodex tree can spend close to a minute in
-// macOS first-run verification. Match the product's bounded cold-start budget
-// so this release gate is strict without being timing-flaky on a fresh bundle.
 async function waitFor(url, timeoutMs = 120_000) {
   const deadline = Date.now() + timeoutMs;
   let reason = "not reachable";
@@ -129,8 +126,6 @@ async function main() {
         authorization: "Bearer routing-test-token",
         "content-type": "application/json",
       },
-      // Codex-facing provider slugs flatten the inner slash; OpenCodex must
-      // decode it back to the configured native model id before forwarding.
       body: JSON.stringify({ model: "routing-probe/chatgpt-web-light", input: "route probe", stream: false }),
       signal: AbortSignal.timeout(10_000),
     });

@@ -1,16 +1,4 @@
 #!/usr/bin/env node
-/**
- * build-from-upstream.js — Patch upstream Codex and repackage
- *
- * For macOS and Windows: no forge needed.
- * Takes the upstream app, patches ASAR in-place, retains the official codex CLI, and outputs a distributable.
- *
- * Usage:
- *   node scripts/build-from-upstream.js --platform mac-arm64
- *   node scripts/build-from-upstream.js --platform mac-x64
- *   node scripts/build-from-upstream.js --platform win
- *   node scripts/build-from-upstream.js --platform mac-x64 --check-source
- */
 const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
@@ -55,7 +43,6 @@ const REQUIRED_LOCAL_ENTITLEMENTS = new Set([
   "com.apple.security.network.client",
 ]);
 
-// ─── Helpers ────────────────────────────────────────────────────
 
 function clearDir(dir) {
   if (fs.existsSync(dir)) fs.rmSync(dir, { recursive: true });
@@ -119,8 +106,6 @@ function readMachOArchitectures(binaryPath) {
 
 function verifyOfficialOpenAISignature(appPath) {
   const requirement = `identifier "${OPENAI_BUNDLE_ID}" and anchor apple generic and certificate leaf[subject.OU] = "${OPENAI_TEAM_ID}"`;
-  // Validate the complete upstream resource seal and every nested code object
-  // before any patched content is copied or locally re-signed.
   execFileSync("/usr/bin/codesign", ["--verify", "--deep", "--strict", `-R=${requirement}`, appPath], {
     stdio: ["ignore", "pipe", "pipe"],
   });
@@ -258,10 +243,6 @@ function resolveMacSource(platform, platformDir, asarDir) {
         "or let sync-upstream.js populate it from the official appcast archive."
       );
     }
-    // Accept either the local /Applications/ChatGPT.app snapshot (sourceKind =
-    // "installed-app-snapshot") OR the CI-downloaded appcast archive (sourceKind
-    // = "appcast-archive"). The local snapshot path still wins when present so
-    // that a developer's installed Codex.app remains the authoritative source.
     const ALLOWED_INTEL_SOURCE_KINDS = new Set([
       "installed-app-snapshot",
       "appcast-archive",
@@ -270,8 +251,6 @@ function resolveMacSource(platform, platformDir, asarDir) {
       throw new Error(`Unsupported Intel upstream source kind: ${sourceMetadata.sourceKind}`);
     }
     if (sourceMetadata.sourceKind === "appcast-archive") {
-      // The CI-downloaded Codex.app inside the extract dir is the source.
-      // Insert it as a candidate so we search there before /Applications.
       candidates.unshift(...findAppBundles(extractDir));
     }
   } else if (!sourceMetadata) {
@@ -328,9 +307,6 @@ function sanitizeEntitlements(entitlements) {
     if (valueContainsTeamIdentifier(value)) continue;
     sanitized[key] = value;
   }
-  // Hardened-runtime library validation requires matching Apple Team IDs.
-  // Ad-hoc signatures have no Team ID, so a local Electron rebuild must opt
-  // out or dyld rejects its separately signed framework before startup.
   sanitized["com.apple.security.cs.disable-library-validation"] = true;
   for (const key of REQUIRED_LOCAL_ENTITLEMENTS) {
     if (sanitized[key] !== true) throw new Error(`Required upstream entitlement is missing: ${key}`);
@@ -500,9 +476,6 @@ function signAndVerifyLocalMacApp(source, outApp, asarPath) {
       throw new Error("OpenAI team identifier survived in local signing entitlements");
     }
 
-    // Hardened-runtime library validation requires the Electron framework and
-    // renderer to use the same Team ID as the main executable. A shallow
-    // signature can pass `codesign --verify --deep` yet still abort at dlopen.
     const frameworkPath = path.join(
       outApp,
       "Contents",
@@ -528,8 +501,6 @@ function signAndVerifyLocalMacApp(source, outApp, asarPath) {
       }
     }
 
-    // `codesign --deep` leaves the separately executed upstream CLI intact;
-    // verify its bytes, architecture, and official signature again afterward.
     assertOfficialCliPreserved(source, path.join(outApp, "Contents", "Resources"));
 
     const infoPlist = path.join(outApp, "Contents", "Info.plist");
@@ -560,7 +531,6 @@ function signAndVerifyLocalMacApp(source, outApp, asarPath) {
   }
 }
 
-// ─── macOS build ────────────────────────────────────────────────
 
 function buildMac(platform, { checkSourceOnly = false, skipDmg = false } = {}) {
   const platformDir = path.join(SRC_DIR, platform);
@@ -571,7 +541,6 @@ function buildMac(platform, { checkSourceOnly = false, skipDmg = false } = {}) {
     process.exit(1);
   }
 
-  // 1. Resolve and validate an exact official OpenAI source bundle.
   const source = resolveMacSource(platform, platformDir, asarDir);
   console.log(`   [source] ${source.appPath}`);
   console.log(`   [source] official ${source.version} ${source.expectedArchitecture}, ASAR ${source.appAsarSha256.slice(0, 16)}...`);
@@ -580,7 +549,6 @@ function buildMac(platform, { checkSourceOnly = false, skipDmg = false } = {}) {
     return;
   }
 
-  // 2. Copy .app to output (ditto preserves symlinks + resource forks)
   const outAppDir = path.join(OUT_DIR, platform);
   clearDir(outAppDir);
   const outApp = path.join(outAppDir, "Codex.app");
@@ -589,26 +557,19 @@ function buildMac(platform, { checkSourceOnly = false, skipDmg = false } = {}) {
 
   const resourcesDir = path.join(outApp, "Contents", "Resources");
 
-  // 3. Repack patched ASAR
   const asarPath = path.join(resourcesDir, "app.asar");
   console.log("   [asar pack] _asar/ -> app.asar");
   execSync(`npx asar pack "${asarDir}" "${asarPath}"`);
 
-  // 4. Update ASAR integrity hash in Info.plist
   const infoPlist = path.join(outApp, "Contents", "Info.plist");
   if (fs.existsSync(infoPlist)) {
     updateAsarIntegrity(asarPath, infoPlist);
   }
 
-  // 5. Apply the Codex name/icon without altering bundle identity or URL schemes.
   applyCodexBranding(outApp);
 
-  // 6. Keep the exact official bundled codex CLI from the source snapshot.
   assertOfficialCliPreserved(source, resourcesDir);
 
-  // 7. Ad-hoc sign for this local build and fail closed if verification does not pass.
-  // Explicit --skip-signature is for local packaging when the source bytes and
-  // metadata are valid but Apple's upstream seal is unavailable.
   if (SKIP_SIGNATURE) console.log("   [codesign] skipped by explicit --skip-signature");
   else signAndVerifyLocalMacApp(source, outApp, asarPath);
 
@@ -617,7 +578,6 @@ function buildMac(platform, { checkSourceOnly = false, skipDmg = false } = {}) {
     return;
   }
 
-  // 8. Create DMG
   const version = getVersion(asarDir);
   const dmgName = `Codex-${platform}-${version}.dmg`;
   const dmgPath = path.join(OUT_DIR, dmgName);
@@ -627,7 +587,6 @@ function buildMac(platform, { checkSourceOnly = false, skipDmg = false } = {}) {
   console.log(`   [ok] ${dmgPath} (${sizeMB} MB)`);
 }
 
-// ─── Windows build ──────────────────────────────────────────────
 
 function buildWin(platform) {
   const platformDir = path.join(SRC_DIR, platform);
@@ -638,7 +597,6 @@ function buildWin(platform) {
     process.exit(1);
   }
 
-  // Windows: use the MSIX extract cache
   const tempDir = path.join(require("os").tmpdir(), "codex-sync");
   const extractDir = path.join(tempDir, "win-extract");
   const appDir = path.join(extractDir, "app");
@@ -648,7 +606,6 @@ function buildWin(platform) {
     process.exit(1);
   }
 
-  // Copy app/ to output
   const outAppDir = path.join(OUT_DIR, "win");
   clearDir(outAppDir);
   const outApp = path.join(outAppDir, "Codex-win32-x64");
@@ -657,21 +614,17 @@ function buildWin(platform) {
 
   const resourcesDir = path.join(outApp, "resources");
 
-  // Compute old ASAR header hash (before repack)
   const asarPath = path.join(resourcesDir, "app.asar");
   const oldHash = computeAsarHeaderHash(asarPath);
   console.log(`   [integrity] old hash: ${oldHash.slice(0, 16)}...`);
 
-  // Repack patched ASAR
   console.log("   [asar pack] _asar/ -> app.asar");
   execSync(`npx asar pack "${asarDir}" "${asarPath}"`);
 
-  // Compute new hash and patch exe
   const newHash = computeAsarHeaderHash(asarPath);
   console.log(`   [integrity] new hash: ${newHash.slice(0, 16)}...`);
 
   if (oldHash !== newHash) {
-    // Find Codex.exe in app root
     const exePath = path.join(outApp, "Codex.exe");
     if (fs.existsSync(exePath)) {
       patchExeHash(exePath, oldHash, newHash);
@@ -680,12 +633,10 @@ function buildWin(platform) {
     }
   }
 
-  // Keep the official upstream codex CLI.
   const codexPath = path.join(resourcesDir, "codex.exe");
   if (!fs.existsSync(codexPath)) throw new Error("Official Windows codex CLI is missing");
   console.log(`   [codex] official CLI preserved (${sha256File(codexPath).slice(0, 16)}...)`);
 
-  // Create ZIP
   const version = getVersion(asarDir);
   const zipName = `Codex-win-x64-${version}.zip`;
   const zipPath = path.join(OUT_DIR, zipName);
@@ -696,7 +647,6 @@ function buildWin(platform) {
   console.log(`   [ok] ${zipPath} (${sizeMB} MB)`);
 }
 
-// ─── ASAR integrity ─────────────────────────────────────────────
 
 function computeAsarHeaderHash(asarPath) {
   const crypto = require("crypto");
@@ -724,7 +674,6 @@ function updateAsarIntegrity(asarPath, infoPlistPath) {
   execSync(`plutil -replace ElectronAsarIntegrity.Resources/app\\\\.asar.hash -string "${newHash}" "${infoPlistPath}"`, { stdio: "pipe" });
   execSync(`plutil -replace ElectronAsarIntegrity.Resources/app\\\\.asar.algorithm -string "SHA256" "${infoPlistPath}"`, { stdio: "pipe" });
 
-  // Verify
   const verify = execSync(`plutil -extract ElectronAsarIntegrity.Resources/app\\\\.asar.hash raw "${infoPlistPath}"`, { encoding: "utf-8" }).trim();
   if (verify === newHash) {
     console.log(`   [integrity] hash updated: ${newHash.slice(0, 16)}...`);
@@ -733,7 +682,6 @@ function updateAsarIntegrity(asarPath, infoPlistPath) {
   }
 }
 
-// ─── Shared ─────────────────────────────────────────────────────
 
 function getVersion(asarDir) {
   try {
@@ -744,7 +692,6 @@ function getVersion(asarDir) {
   }
 }
 
-// ─── Main ───────────────────────────────────────────────────────
 
 function main() {
   const args = process.argv.slice(2);

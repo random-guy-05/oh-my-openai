@@ -1,38 +1,4 @@
 #!/usr/bin/env node
-/**
- * bundle-enhancements.js — Layer enhancements from enhancements/manifest.json
- * into a Codex runtime app.
- *
- * Staging layout (inside the runtime app):
- *   Contents/Resources/enhancements/
- *     manifest.json          effective manifest (resolved versions + hashes)
- *     <id>/                  one directory per enhancement
- *       node_modules/...     installed package tree (npm: sources + dependencies)
- *       source/...           repository contents (github: tarball sources)
- *       <asset>.app|...      extracted release assets (github: asset sources)
- *       dashboard/...        optional repo-local overlay files
- *
- * Enhancement types:
- *   service — started/stopped by the launcher around Codex (startCommand)
- *   tool    — staged for the user to invoke (toolCommand, optional)
- *
- * Sources:
- *   npm:<spec>                    npm package (installed at the enhancement root)
- *   github:<owner>/<repo>@<tag>   repo tarball (extracted to source/); when
- *                                 "asset" is set: a named release asset
- *                                 (extracted at the enhancement root, sha256
- *                                 verified against the manifest).
- *
- * The launcher reads Contents/Resources/enhancements/manifest.json from the
- * installed runtime and starts/stops each `service` enhancement around Codex.
- *
- * Usage:
- *   node scripts/bundle-enhancements.js --runtime <Codex.app> [--plan] [--platform mac-x64]
- *   node scripts/bundle-enhancements.js --plan          # default runtime out/mac-x64/Codex.app
- *
- * Fail-closed: any missing source, unsupported type, or failed verification
- * aborts the build. A silently-skipped enhancement is a release bug.
- */
 "use strict";
 
 const crypto = require("crypto");
@@ -49,7 +15,6 @@ const ENHANCEMENTS_REL = path.join("Contents", "Resources", "enhancements");
 const SUPPORTED_TYPES = new Set(["service", "tool"]);
 const SUPPORTED_PLATFORMS = new Set(["mac-x64"]);
 
-// ─── Helpers ────────────────────────────────────────────────────
 
 function sha256File(filePath) {
   return crypto.createHash("sha256").update(fs.readFileSync(filePath)).digest("hex");
@@ -71,8 +36,6 @@ function copyRecursive(src, dest) {
       count += 1;
     } else {
       fs.copyFileSync(s, d);
-      // copyFileSync does not preserve the source mode; keep exec bits for
-      // bundled scripts and native helper binaries.
       fs.chmodSync(d, fs.statSync(s).mode & 0o7777);
       count += 1;
     }
@@ -107,7 +70,7 @@ function machOArchitectures(binaryPath) {
     }).trim();
     return output.split(/\s+/).filter(Boolean);
   } catch {
-    return null; // not a Mach-O binary (script, etc.)
+    return null;
   }
 }
 
@@ -170,7 +133,6 @@ function extractDmg(archive, destDir) {
   }
 }
 
-// ─── Manifest validation ────────────────────────────────────────
 
 function loadSourceManifest() {
   let manifest;
@@ -233,14 +195,10 @@ function parseNpmSpec(spec) {
   return { name: match[1], version: match[2] || null };
 }
 
-// ─── Staging ────────────────────────────────────────────────────
 
 function installNpmPackages(specs, stagingDir, planOnly) {
   const command = ["npm", "install", "--prefix", stagingDir, ...specs, "--no-audit", "--no-fund"];
   if (planOnly) return command;
-  // npm 11 requires install-time scripts to be explicitly allowlisted. The
-  // OpenCodex package depends on Bun's postinstall downloader, so seed the
-  // isolated staging project with the narrow allowlist before installing.
   fs.mkdirSync(stagingDir, { recursive: true });
   const packageJson = path.join(stagingDir, "package.json");
   if (!fs.existsSync(packageJson)) {
@@ -275,7 +233,6 @@ function parseGithubSpec(spec) {
 async function stageGithubSource(enhancement, stagingDir, planOnly) {
   const { repo, tag } = parseGithubSpec(enhancement.source);
   if (enhancement.asset) {
-    // Release asset mode: download the named asset, verify sha256, extract at root.
     const url = `https://github.com/${repo}/releases/download/${tag}/${enhancement.asset}`;
     const downloadDir = fs.mkdtempSync(path.join(os.tmpdir(), "codex-enhancement-asset-"));
     try {
@@ -295,7 +252,6 @@ async function stageGithubSource(enhancement, stagingDir, planOnly) {
       fs.rmSync(downloadDir, { recursive: true, force: true });
     }
   }
-  // Tarball mode: download the repo tarball, extract into source/.
   const url = `https://codeload.github.com/${repo}/tar.gz/refs/tags/${tag}`;
   const downloadDir = fs.mkdtempSync(path.join(os.tmpdir(), "codex-enhancement-repo-"));
   try {
@@ -305,7 +261,6 @@ async function stageGithubSource(enhancement, stagingDir, planOnly) {
       const sourceDir = path.join(stagingDir, "source");
       clearDir(sourceDir);
       extractTarGz(archivePath, downloadDir);
-      // codeload tarballs contain a single top-level folder
       const extracted = fs.readdirSync(downloadDir).filter((n) => n.endsWith(".tar.gz") === false);
       const top = extracted.find((n) => fs.statSync(path.join(downloadDir, n)).isDirectory());
       if (!top) throw new Error(`github tarball for ${enhancement.source} contained no directory`);
@@ -333,8 +288,6 @@ function normalizeOpenCodexBunEntrypoint(enhancement, stagingDir) {
   const bunDir = path.join(stagingDir, "node_modules", "bun", "bin");
   const bunPath = path.join(bunDir, "bun");
   const bunExePath = path.join(bunDir, "bun.exe");
-  // Bun's npm package uses the .exe filename for its downloaded Mach-O binary
-  // on macOS as well; keep the manifest's portable `bin/bun` command stable.
   if (!fs.existsSync(bunPath) && fs.existsSync(bunExePath)) {
     fs.symlinkSync("bun.exe", bunPath);
   }
@@ -360,7 +313,6 @@ function verifyPaths(enhancement, enhancementDir, platform, paths) {
   return checks;
 }
 
-// ─── Main entry ─────────────────────────────────────────────────
 
 async function bundleEnhancements(runtimeApp, { planOnly = false, platform = "mac-x64" } = {}) {
   if (!SUPPORTED_PLATFORMS.has(platform)) {
@@ -413,8 +365,6 @@ async function bundleEnhancements(runtimeApp, { planOnly = false, platform = "ma
       const copied = copyRecursive(stagingDir, enhancementDir);
       action.copiedFiles = copied;
 
-      // Declared executables (service start binaries and verify entries) must
-      // be runnable. npm platform packages sometimes ship without +x.
       const declaredExecutables = [];
       if (enhancement.type === "service") declaredExecutables.push(enhancement.startCommand[0]);
       if (enhancement.verify) declaredExecutables.push(...enhancement.verify);
@@ -497,7 +447,6 @@ async function bundleEnhancements(runtimeApp, { planOnly = false, platform = "ma
       if (enhancement.ui) entry.ui = enhancement.ui;
       if (enhancement.asset) {
         entry.asset = enhancement.asset;
-        // Verified against the download during staging; record for provenance.
         entry.assetSha256 = enhancement.sha256;
       }
       effective.enhancements.push(entry);
@@ -521,7 +470,6 @@ async function bundleEnhancements(runtimeApp, { planOnly = false, platform = "ma
   return plan;
 }
 
-// ─── CLI ────────────────────────────────────────────────────────
 
 function main() {
   const args = process.argv.slice(2);

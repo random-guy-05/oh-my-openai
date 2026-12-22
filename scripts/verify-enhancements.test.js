@@ -137,7 +137,7 @@ test("packaged tray integration does not depend on developer-machine paths", () 
   assert.match(buildScript, /path\.resolve\(resourcesPath, '\.\.', '\.\.', '\.\.'/);
   assert.match(buildScript, /getNativeStatusItemState!=null/);
   assert.match(buildScript, /process\.platform===`darwin`&&e\.getNativeStatusItemState!=null/);
-  assert.match(buildScript, /native macOS status-item addon only understands/);
+  assert.match(buildScript, /onNativeStatusItemMenuAction!=null",\s*"false"/);
   assert.match(buildScript, /useEmbeddedElectronTray = true/);
   assert.match(buildScript, /disabled upstream Quit ChatGPT status item/);
   assert.match(buildScript, /upstreamNativeStatusItemPattern/);
@@ -200,7 +200,7 @@ test("native launchers dispatch from manifest capabilities", () => {
     "utf8",
   );
   assert.match(catalogHook, /waitForOpenCodexCache/);
-  assert.match(catalogHook, /OpenCodex's catalog/);
+  assert.match(catalogHook, /updateCatalog\(runtimeCachePath, bridgeModels\)/);
   assert.match(catalogHook, /runtimeCachePath/);
   assert.match(hub, /enhancement\.kind == "web"/);
   assert.match(hub, /enhancement\.kind == "app"/);
@@ -216,7 +216,7 @@ test("native launchers dispatch from manifest capabilities", () => {
   assert.match(manifestText, /"connectLabel":\s*"Connect ChatGPT"/);
   assert.match(hub, /Timer\.publish\(every: 5/);
   assert.match(launcher, /RequiredEnhancementsHealthy/);
-  assert.match(launcher, /failed cold launch must remain retryable/);
+  assert.match(launcher, /if \(gEnhancementsStarted\) \{[^]*?gAdoptedEnhancementPIDs\[identifier\]\) continue;\s*LaunchEnhancementCommand/);
   assert.match(launcher, /TerminateProcessTreeAsync/);
   assert.match(launcher, /POSIX_SPAWN_SETPGROUP/);
   assert.match(launcher, /TerminatePrimaryRuntime/);
@@ -285,7 +285,7 @@ test("native launchers dispatch from manifest capabilities", () => {
   assert.match(loginFlow, /remote-allow-origins/);
   assert.match(loginFlow, /composerSelector/);
   assert.match(loginFlow, /loggedOutMarker/);
-  assert.match(loginFlow, /temporary window is expected to be logged out at first/);
+  assert.match(loginFlow, /!state\?\.loggedOut && state\?\.composerVisible && state\?\.pageReady/);
   assert.doesNotMatch(loginFlow, /if \(state\?\.loggedOut\) \{\s*throw new Error/);
   assert.match(loginFlow, /login-profile/);
   assert.match(dashboardServer, /login\.js/);
@@ -318,7 +318,7 @@ test("native launchers dispatch from manifest capabilities", () => {
   assert.match(launcher, /stale private ChatGPT auth/);
   assert.match(launcher, /quarantined pre-isolation auth\.json/);
   assert.doesNotMatch(launcher, /sourceHome\.stringByAppendingPathComponent\(@"auth\.json"\)/);
-  assert.match(launcher, /never duplicate OAuth credentials/);
+  assert.match(launcher, /for \(NSString \*name in @\[@"config\.toml"\]\)/);
   assert.doesNotMatch(launcher, /@\[@"auth\.json", @"config\.toml"\]/);
   assert.match(launcher, /stringByAppendingPathComponent:kCodexHomeName/);
   assert.match(launcher, /OPENCODEX_HOME/);

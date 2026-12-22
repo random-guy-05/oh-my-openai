@@ -1,11 +1,4 @@
 #!/usr/bin/env node
-/**
- * Validate the enhancement contract before a release.
- *
- * With no arguments this validates the checked-in source manifest. Pass
- * --app <Codex.app> to validate the effective manifest and staged files in a
- * built application as well.
- */
 "use strict";
 
 const fs = require("fs");

@@ -1,19 +1,13 @@
 #!/usr/bin/env node
-/**
- * Smart development startup script
- * Automatically detects system architecture and sets correct CLI path
- */
 
 const { spawn } = require('child_process');
 const path = require('path');
 const os = require('os');
 const fs = require('fs');
 
-// Detect platform and architecture
 const platform = process.platform;
 const arch = os.arch();
 
-// Map to CLI binary paths
 const platformMap = {
   darwin: {
     x64: 'darwin-x64',
@@ -36,15 +30,12 @@ if (!binDir) {
 
 const cliName = platform === 'win32' ? 'codex.exe' : 'codex';
 
-// Priority: upstream CLI from src/ > @cometix/codex vendor > resources/bin/
 const srcPlatform = platform === 'darwin'
   ? (arch === 'arm64' ? 'mac-arm64' : 'mac-x64')
   : platform === 'win32' ? 'win' : `${platform}-${arch}`;
 
 const candidates = [
-  // 1. Upstream CLI (from sync-upstream, matches app version)
   path.join(__dirname, '..', 'src', srcPlatform, cliName),
-  // 2. @cometix/codex platform package (0.128+ uses separate packages)
   (() => {
     const pkgMap = {
       'darwin-arm64': 'codex-darwin-arm64',
@@ -62,27 +53,22 @@ const candidates = [
     };
     const pkg = pkgMap[binDir], triple = tripleMap[binDir];
     if (!pkg || !triple) return null;
-    // New structure: @cometix/codex-{platform}/vendor/{triple}/codex/codex
     const newPath = path.join(__dirname, '..', 'node_modules', '@cometix', pkg, 'vendor', triple, 'codex', cliName);
     if (fs.existsSync(newPath)) return newPath;
-    // Old structure: @cometix/codex/vendor/{triple}/codex/codex
     const oldPath = path.join(__dirname, '..', 'node_modules', '@cometix', 'codex', 'vendor', triple, 'codex', cliName);
     return fs.existsSync(oldPath) ? oldPath : null;
   })(),
-  // 3. Local resources/bin/
   path.join(__dirname, '..', 'resources', 'bin', binDir, cliName),
 ].filter(Boolean);
 
 const cliPath = candidates.find(p => fs.existsSync(p));
 
-// Verify CLI exists
 if (!fs.existsSync(cliPath)) {
   console.error(`CLI not found at: ${cliPath}`);
   console.error('Tried: resources/bin/ and node_modules/@cometix/codex/vendor/');
   process.exit(1);
 }
 
-// Resolve app entry: prefer platform-specific _asar/ (has its own package.json)
 const appRoot = path.join(__dirname, '..', 'src', srcPlatform, '_asar');
 const appEntry = fs.existsSync(appRoot) ? appRoot : path.join(__dirname, '..');
 
@@ -90,7 +76,6 @@ console.log(`[start-dev] Platform: ${platform}, Arch: ${arch}`);
 console.log(`[start-dev] CLI Path: ${cliPath}`);
 console.log(`[start-dev] App Root: ${appEntry}`);
 
-// Launch Electron with CLI path
 const electronBin = require('electron');
 const child = spawn(electronBin, [appEntry], {
   cwd: path.join(__dirname, '..'),

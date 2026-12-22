@@ -8,9 +8,6 @@ module.exports = {
     executableName: "Codex",
     appBundleId: "com.openai.codex",
     icon: "./resources/electron",
-    // Build mode is set by prepare-src.js via src/.build-mode marker file.
-    // "upstream-asar": mac/win — we provide pre-built app.asar, forge skips ASAR packing.
-    // "linux": forge packs ASAR from src/ content (needs electron-rebuild).
     asar: (() => {
       try {
         return fs.readFileSync(path.join(__dirname, "src", ".build-mode"), "utf-8").trim() === "upstream-asar"
@@ -23,7 +20,6 @@ module.exports = {
       try { mode = fs.readFileSync(path.join(__dirname, "src", ".build-mode"), "utf-8").trim(); } catch {}
       return mode === "upstream-asar"
         ? (filePath) => {
-            // Allow only package.json + stub main entry (forge validates it)
             if (filePath === "") return false;
             if (filePath === "/package.json") return false;
             if (filePath === "/src" || filePath.startsWith("/src/.vite")) return false;
@@ -79,7 +75,6 @@ module.exports = {
     { name: "@electron-forge/maker-zip", platforms: ["linux"] },
   ],
   plugins: [
-    // No auto-unpack-natives — we provide upstream app.asar.unpacked directly
     {
       name: "@electron-forge/plugin-fuses",
       config: {
@@ -94,13 +89,6 @@ module.exports = {
     },
   ],
   hooks: {
-    // Copy everything from the platform dir to the app's Resources:
-    // - app.asar (repacked by prepare-src with patches applied)
-    // - app.asar.unpacked/ (upstream native modules, untouched)
-    // - All other resources (codex CLI, rg, plugins, native, etc.)
-    //
-    // Forge's own ASAR packing is disabled (asar: false).
-    // buildPath points to the app dir — we put app.asar alongside it.
     packageAfterCopy: async (config, buildPath, electronVersion, platform, arch) => {
       console.log(`\n-- packageAfterCopy: ${platform}-${arch}`);
 
@@ -114,8 +102,6 @@ module.exports = {
         return;
       }
 
-      // Skip _asar (already repacked into app.asar or packed by forge for Linux).
-      // For Linux: also skip macOS-only binaries and app.asar (forge packs its own).
       const skip = new Set(["_asar"]);
       const MACOS_ONLY_FILES = new Set([
         "node", "node_repl",

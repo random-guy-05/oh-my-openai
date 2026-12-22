@@ -1,21 +1,4 @@
 #!/usr/bin/env node
-/**
- * sync-upstream.js — Extract full upstream Codex resources
- *
- * Output structure per platform:
- *   src/{platform}/
- *     _asar/              Extracted app.asar content (patch target)
- *     app.asar.unpacked/  Native modules (kept as-is from upstream)
- *     codex|codex.exe     Official CLI binary from the upstream application
- *     rg|rg.exe           ripgrep binary (kept from upstream)
- *     plugins/            Bundled plugins
- *     native/             Platform native modules
- *     ...                 All other upstream resources
- *
- * Usage:
- *   node scripts/sync-upstream.js [--force] [--skip-mac] [--skip-win]
- *   node scripts/sync-upstream.js --installed-x64 [--installed-app /Applications/ChatGPT.app]
- */
 
 const https = require("https");
 const http = require("http");
@@ -69,10 +52,8 @@ function curlDownload(url, dest, label) {
 
 function extractArchive(archive, dest) {
   if (process.platform === "darwin" && archive.endsWith(".zip")) {
-    // ditto preserves macOS symlinks + resource forks (required for .app)
     execSync(`ditto -xk "${archive}" "${dest}"`);
   } else {
-    // 7zz for Windows MSIX and Linux (symlinks don't matter — only ASAR content used)
     for (const bin of ["7zz", "7z"]) {
       try {
         execSync(`${bin} x -y -o"${dest}" "${archive}"`, { stdio: "pipe" });
@@ -128,8 +109,6 @@ function readMachOArchitectures(binaryPath) {
 
 function verifyOfficialOpenAIApp(appPath) {
   const requirement = `identifier "${OPENAI_BUNDLE_ID}" and anchor apple generic and certificate leaf[subject.OU] = "${OPENAI_TEAM_ID}"`;
-  // Validate the complete upstream resource seal and every nested code object
-  // before accepting the installed application as build input.
   execFileSync("/usr/bin/codesign", ["--verify", "--deep", "--strict", `-R=${requirement}`, appPath], {
     stdio: ["ignore", "pipe", "pipe"],
   });
@@ -265,9 +244,6 @@ async function syncMac(variant, appcastUrl, destDir) {
   const resourcesDir = findResourcesDir(extractDir);
   if (!resourcesDir) throw new Error(`${label}: Resources directory not found`);
 
-  // Capture app.asar + codex CLI hashes BEFORE the asar is unpacked into
-  // _asar/. build-from-upstream.js uses these to verify the upstream source
-  // bundle that's about to be repacked.
   const sourceAppPath = path.dirname(path.dirname(resourcesDir));
   const sourceInfoPlist = path.join(sourceAppPath, "Contents", "Info.plist");
   const sourceAsarPath = path.join(resourcesDir, "app.asar");
@@ -286,11 +262,6 @@ async function syncMac(variant, appcastUrl, destDir) {
 
   assembleOutput(resourcesDir, destDir, label);
 
-  // CI / appcast-archive path: write the upstream-source metadata so
-  // build-from-upstream.js can accept the downloaded bundle as a legitimate
-  // source. The local `/Applications/ChatGPT.app` snapshot path uses
-  // sourceKind = "installed-app-snapshot"; this alternate path is tagged
-  // "appcast-archive" and is recognised by build-from-upstream.js.
   writeSourceMetadata(destDir, {
     appPath: sourceAppPath,
     asarPath: sourceAsarPath,
@@ -343,19 +314,16 @@ function assembleOutput(resourcesDir, destDir, label) {
   console.log(`   [assemble] -> ${path.relative(PROJECT_ROOT, destDir)}/`);
   clearDir(destDir);
 
-  // 1. Extract app.asar → _asar/ (for patching)
   const asarDest = path.join(destDir, "_asar");
   console.log("   [asar extract] -> _asar/");
   execSync(`npx asar extract "${asarPath}" "${asarDest}"`);
 
-  // 2. Copy app.asar.unpacked/ as-is (native modules)
   const unpackedSrc = path.join(resourcesDir, "app.asar.unpacked");
   if (fs.existsSync(unpackedSrc)) {
     const n = copyTree(unpackedSrc, path.join(destDir, "app.asar.unpacked"));
     console.log(`   [copy] app.asar.unpacked/ (${n} files)`);
   }
 
-  // 3. Copy all other resources (binaries, plugins, native, etc.)
   let extraCount = 0;
   for (const e of fs.readdirSync(resourcesDir, { withFileTypes: true })) {
     if (e.name === "app.asar" || e.name === "app.asar.unpacked") continue;
@@ -404,7 +372,6 @@ async function main() {
 
   const results = {};
 
-  // Detect versions
   if (!SKIP_MAC && !SKIP_MAC_ARM64) {
     try {
       const arm64Info = await getAppcastVersion(APPCAST_ARM64);
@@ -434,7 +401,6 @@ async function main() {
     return;
   }
 
-  // Download and extract
   if (!SKIP_MAC && !SKIP_MAC_ARM64 && results["mac-arm64"]) {
     try {
       results["mac-arm64"] = await syncMac("arm64", APPCAST_ARM64, path.join(SRC_DIR, "mac-arm64"));

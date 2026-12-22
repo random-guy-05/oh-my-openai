@@ -1,20 +1,4 @@
 #!/usr/bin/env node
-/**
- * enhancement-tool.js — invoke a bundled enhancement tool inside a built app.
- *
- * Tools are staged at build time (see enhancements/manifest.json and
- * scripts/bundle-enhancements.js) but are not started by the launcher. This
- * runner executes a tool's toolCommand from its staged directory with
- * CODEX_HOME pointed at the app's isolated CodexHome. Native app enhancements
- * are opened by the launcher and are not invoked through this CLI runner.
- *
- * Usage:
- *   node scripts/enhancement-tool.js <Codex.app> --list
- *   node scripts/enhancement-tool.js <Codex.app> <id> [args...]
- *
- * Examples:
- *   node scripts/enhancement-tool.js out/side-by-side-mac-x64/Codex.app --list
- */
 "use strict";
 
 const fs = require("fs");

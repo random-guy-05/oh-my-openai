@@ -51,10 +51,6 @@ jobs:
             echo "No upstream update detected."
           fi
 
-  # ──────────────────────────────────────────────
-  # Each platform: sync + build in one job
-  # (src/ is gitignored, so it must be generated per-runner)
-  # ──────────────────────────────────────────────
   build-mac:
     needs: check
     if: needs.check.outputs.has_update == 'true'
@@ -194,14 +190,6 @@ jobs:
             out/make/zip/**/*.zip
           if-no-files-found: error
 
-  # ──────────────────────────────────────────────
-  # Bump version + tag + release
-  # ──────────────────────────────────────────────
-  # Release only depends on the macOS builds — our primary deliverable is the
-  # macOS DMG (Codex Desktop Cask reference + GitHub release download). Linux
-  # and Windows are still attempted in case they succeed, but their failure
-  # (e.g. node-gyp v8 binding drift on a newer runner) must not block the
-  # macOS release.
   release:
     needs: [build-mac]
     if: always() && needs.check.result == 'success' && (needs.build-mac.result == 'success' || needs.build-mac.result == 'skipped')
@@ -251,15 +239,9 @@ jobs:
           git diff --cached --quiet && echo "No version change" && exit 0
 
           git commit -m "Bump version to ${VERSION}"
-          # Re-create the tag. Earlier scheduled runs sometimes left
-          # v${VERSION} pointing at a stale commit on origin; delete-then-
-          # recreate guarantees a single, fresh annotated tag.
           git push origin ":refs/tags/v${VERSION}" 2>/dev/null || true
           git tag -d "v${VERSION}" 2>/dev/null || true
           git tag -a "v${VERSION}" -m "Codex ${VERSION}"
-          # The package.json bump lands on whatever branch this workflow is
-          # running against — feature branch when dispatched via --ref, main
-          # when triggered by the daily cron.
           git push origin HEAD
           git push origin "v${VERSION}" --force
 
@@ -315,7 +297,6 @@ jobs:
           tag_name: v${{ steps.version.outputs.version }}
           name: Codex ${{ steps.version.outputs.version }}
           body: |
-            ## Upstream Versions
             | Platform | Version |
             |----------|---------|
             | macOS arm64 | `${{ steps.version.outputs.mac_arm64 || 'N/A' }}` |

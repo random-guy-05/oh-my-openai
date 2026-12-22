@@ -95,7 +95,6 @@ function ensurePrivateCodexHome() {
         console.log(`[codex-chatgpt-web] moved stale integration journal to ${stalePath}`);
       }
     } catch {
-      // A malformed journal is left in place for the upstream CLI to report.
     }
   }
 }
@@ -151,10 +150,6 @@ async function accountRouteHealth(force = false) {
     return accountHealthCache.result;
   }
   try {
-    // Browser-only mode deliberately has no Codex OAuth bearer. Its /v1/models
-    // endpoint is a native passthrough and will reject a missing bearer even
-    // when the private browser is authenticated, so use the verified browser
-    // session as the account gate and the bridge's cached browser model list.
     const browser = browserSessionHealth();
     if (!browser.authenticated) {
       const result = { status: "error", message: browser.message };
@@ -206,9 +201,6 @@ async function ensureBridge() {
     writeFileSync(bridgePidPath, `${bridgeProcess.pid}\n`, { mode: 0o600 });
 
     const ownedProcess = bridgeProcess;
-    // Browser-only startup can take several seconds while the managed Chrome
-    // profile is initialized. Keep one owner waiting instead of timing out
-    // and allowing the next dashboard request to spawn a duplicate bridge.
     for (let attempt = 0; attempt < 120; attempt++) {
       if (ownedProcess?.exitCode == null && await bridgeHealth()) return;
       await new Promise((resolve) => setTimeout(resolve, 250));

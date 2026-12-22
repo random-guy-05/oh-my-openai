@@ -7,10 +7,6 @@ import { spawnSync } from "node:child_process";
 const root = import.meta.dir;
 const bun = join(root, "node_modules/bun/bin/bun");
 const ocx = join(root, "node_modules/@bitkyc08/opencodex/bin/ocx.mjs");
-// Refresh the OpenCodex catalog without restarting any Codex app-server.
-// `--restart-codex` is intentionally not used here: the upstream restart
-// helper finds processes by executable/argv and cannot distinguish this
-// side-by-side runtime from the user's native ChatGPT app.
 const sync = spawnSync(bun, ["run", ocx, "sync"], {
   cwd: root,
   env: process.env,
@@ -85,9 +81,6 @@ normalizeOpenCodexConfig();
 function updateCatalog(path, bridgeModels) {
   const document = readJson(path);
   if (!document || !Array.isArray(document.models)) return;
-  // Never leave stale ChatGPT Web entries selectable. A cached model list is
-  // safe to publish before sign-in completes; request readiness is enforced by
-  // the bridge and the private Codex account route at send time.
   document.models = document.models.filter((model) => {
     const slug = model?.slug;
     return typeof slug === "string"
@@ -164,9 +157,6 @@ console.log(webReadiness.ready
 
 updateCatalog(join(codexHome, "opencodex-catalog.json"), bridgeModels);
 
-// ocx sync refreshes the private Codex cache from the native seven-model
-// provider. Replace that cache with OpenCodex's catalog before the runtime
-// opens, then merge ChatGPT Web models into the combined picker.
 const openCodexCache = await waitForOpenCodexCache();
 if (openCodexCache) {
   const runtimeCachePath = join(codexHome, "models_cache.json");
@@ -178,7 +168,4 @@ if (openCodexCache) {
   updateCatalog(join(codexHome, "models_cache.json"), bridgeModels);
 }
 
-// The launcher starts the private runtime only after this hook completes on a
-// cold launch. Existing runtimes intentionally keep their own app-server
-// alive; a later catalog refresh is picked up on the next wrapper restart.
 process.exit(0);
