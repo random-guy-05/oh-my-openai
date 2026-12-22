@@ -2,13 +2,13 @@
 
 Run a second copy of Codex on an Intel Mac with separate credentials, settings and local services. This independent launcher has no affiliation with OpenAI.
 
-[Releases](https://github.com/random-guy-05/oh-my-openai/releases) · [Build instructions](#quick-build) · [Release notes](RELEASE_NOTES.md) · [Third-party notices](THIRD_PARTY_NOTICES.md)
+[Releases](https://github.com/random-guy-05/oh-my-openai/releases) · [Build instructions](BUILD.md) · [Release notes](RELEASE_NOTES.md) · [Third-party notices](THIRD_PARTY_NOTICES.md)
 
 ## Before installing
 
 The Intel build is ad-hoc signed and lacks Apple notarization. Homebrew removes quarantine and opens the app automatically. Check the [cask](Casks/codex-desktop.rb), [checksums](SHA256SUMS) and any existing `/Applications/Codex.app` before installing.
 
-### Homebrew
+## Homebrew
 
 ```sh
 brew tap random-guy-05/oh-my-openai https://github.com/random-guy-05/oh-my-openai.git
@@ -23,7 +23,7 @@ To update, run `brew upgrade --cask codex-desktop`.
 brew uninstall --zap --cask codex-desktop
 ```
 
-## Manual Installation
+## Manual installation
 
 Verify the Intel DMG from a matching checkout. Older builds may share a filename.
 
@@ -41,37 +41,16 @@ If verification succeeds and you trust the build, drag **Codex** into Applicatio
 
 ## Runtime and logs
 
-- Isolated runtime path: `~/Library/Application Support/CodexDesktop-Rebuild/`
-  (the launcher installs `Codex.app` inside this folder)
-- Enhancement logs: `~/Library/Application Support/CodexDesktop-Rebuild/enhancements/`
-- opencodex dashboard: `http://127.0.0.1:10100`
-- ChatGPT Web dashboard: `http://127.0.0.1:17842`
+The private runtime stores `Codex.app` under `~/Library/Application Support/CodexDesktop-Rebuild/` and logs in its `enhancements/` subdirectory.
+
+[opencodex](http://127.0.0.1:10100) · [ChatGPT Web](http://127.0.0.1:17842)
 
 ## Current build (26.818.41509)
 
-See the [build guide](BUILD.md) for the runtime layout, service manifest and alternative builds. NerfTrack retains its GPL-3.0-only license.
+Follow the [build guide](BUILD.md#rebuild-workflow) to package the Intel app. Run `npm ci`, `npm test` and `npm run doctor` first. Verify the result with `npm run verify:artifact -- out/side-by-side-mac-x64/Codex.app`.
 
-## Quick build
-
-With the official app installed, run the tests before building the Intel DMG.
-
-```sh
-npm ci
-npm test
-npm run doctor
-node scripts/build-side-by-side-mac.js --runtime /Applications/ChatGPT.app
-npm run verify:artifact -- out/side-by-side-mac-x64/Codex.app
-```
-
-The app and DMG are in `out/`. Verification checks the signature, menu integration, credential isolation, service startup and shutdown.
+Declare services in `enhancements/manifest.json`. The launcher treats compiler warnings as errors (`-Wall -Wextra -Wpedantic -Werror`).
 
 ## License
 
-Oh My OpenAI is released under the MIT license.
-
-## Contributing
-
-- Add services by declaring them in `enhancements/manifest.json` (npm source,
-  start command, port); the bundler verifies the binary at build time.
-- Keep the launcher compiling with `-Wall -Wextra -Wpedantic -Werror` — the
-  build treats warnings as errors.
+Oh My OpenAI uses the MIT license. NerfTrack retains its GPL-3.0-only license.
