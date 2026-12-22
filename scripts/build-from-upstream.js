@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 const fs = require("fs");
 const path = require("path");
-const crypto = require("crypto");
+const { clearDir, sha256File, readPlistValue, readMachOArchitectures } = require("./build-utils");
 const os = require("os");
 const { isDeepStrictEqual } = require("util");
 const { execFileSync, execSync, spawnSync } = require("child_process");
@@ -44,11 +44,6 @@ const REQUIRED_LOCAL_ENTITLEMENTS = new Set([
 ]);
 
 
-function clearDir(dir) {
-  if (fs.existsSync(dir)) fs.rmSync(dir, { recursive: true });
-  fs.mkdirSync(dir, { recursive: true });
-}
-
 function copyRecursive(src, dest) {
   fs.mkdirSync(dest, { recursive: true });
   let count = 0;
@@ -65,17 +60,6 @@ function copyRecursive(src, dest) {
     }
   }
   return count;
-}
-
-function sha256File(filePath) {
-  return crypto.createHash("sha256").update(fs.readFileSync(filePath)).digest("hex");
-}
-
-function readPlistValue(plistPath, key) {
-  return execFileSync("/usr/bin/plutil", ["-extract", key, "raw", plistPath], {
-    encoding: "utf-8",
-    stdio: ["ignore", "pipe", "pipe"],
-  }).trim();
 }
 
 function setPlistString(plistPath, key, value) {
@@ -95,13 +79,6 @@ function removePlistKey(plistPath, key) {
   execFileSync("/usr/bin/plutil", ["-remove", key, plistPath], {
     stdio: ["ignore", "pipe", "pipe"],
   });
-}
-
-function readMachOArchitectures(binaryPath) {
-  return execFileSync("/usr/bin/lipo", ["-archs", binaryPath], {
-    encoding: "utf-8",
-    stdio: ["ignore", "pipe", "pipe"],
-  }).trim().split(/\s+/).filter(Boolean);
 }
 
 function verifyOfficialOpenAISignature(appPath) {

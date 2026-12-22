@@ -5,7 +5,7 @@ const http = require("http");
 const fs = require("fs");
 const { copyTree } = require("./copy-tree");
 const path = require("path");
-const crypto = require("crypto");
+const { clearDir, sha256File, readPlistValue, readMachOArchitectures } = require("./build-utils");
 const { execFileSync, execSync } = require("child_process");
 require("./microsoft-certs")(https.globalAgent);
 
@@ -75,11 +75,6 @@ function findFile(dir, name) {
   return null;
 }
 
-function clearDir(dir) {
-  if (fs.existsSync(dir)) fs.rmSync(dir, { recursive: true });
-  fs.mkdirSync(dir, { recursive: true });
-}
-
 function countFiles(dir) {
   let n = 0;
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -87,24 +82,6 @@ function countFiles(dir) {
     else n++;
   }
   return n;
-}
-
-function sha256File(filePath) {
-  return crypto.createHash("sha256").update(fs.readFileSync(filePath)).digest("hex");
-}
-
-function readPlistValue(plistPath, key) {
-  return execFileSync("/usr/bin/plutil", ["-extract", key, "raw", plistPath], {
-    encoding: "utf-8",
-    stdio: ["ignore", "pipe", "pipe"],
-  }).trim();
-}
-
-function readMachOArchitectures(binaryPath) {
-  return execFileSync("/usr/bin/lipo", ["-archs", binaryPath], {
-    encoding: "utf-8",
-    stdio: ["ignore", "pipe", "pipe"],
-  }).trim().split(/\s+/).filter(Boolean);
 }
 
 function verifyOfficialOpenAIApp(appPath) {
