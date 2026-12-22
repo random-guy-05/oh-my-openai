@@ -13,27 +13,14 @@
  */
 
 const https = require("https");
-const tls = require("tls");
 const { XMLParser } = require("fast-xml-parser");
-const fs = require("fs");
-const path = require("path");
+require("./microsoft-certs")(https.globalAgent);
 
-// ─── 证书注入（复用 fetch-msstore 的 CA 补丁）─────────────────────
-const certsDir = path.join(__dirname, "certs");
-const extraCAs = [...tls.rootCertificates];
-for (const f of ["ms-root-ca.pem", "ms-update-ca.pem"]) {
-  const p = path.join(certsDir, f);
-  if (fs.existsSync(p)) extraCAs.push(fs.readFileSync(p, "utf-8"));
-}
-https.globalAgent.options.ca = extraCAs;
-
-// ─── 常量 ────────────────────────────────────────────────────────
 const APPCAST_ARM64 = "https://persistent.oaistatic.com/codex-app-prod/appcast.xml";
 const APPCAST_X64 = "https://persistent.oaistatic.com/codex-app-prod/appcast-x64.xml";
 const MS_STORE_PRODUCT_ID = "9plm9xgg6vks";
-const VERSION_FILE = path.join(__dirname, ".versions.json");
+const { VERSION_FILE, loadVersions, saveVersions } = require("./versions");
 
-// ─── HTTP 辅助 ───────────────────────────────────────────────────
 function httpsGet(url) {
   return new Promise((resolve, reject) => {
     https
@@ -54,7 +41,6 @@ function httpsGet(url) {
   });
 }
 
-// ─── macOS: Sparkle appcast ──────────────────────────────────────
 async function checkMacArm64Version() { return checkAppcast(APPCAST_ARM64, "macOS-arm64"); }
 async function checkMacX64Version() { return checkAppcast(APPCAST_X64, "macOS-x64"); }
 
@@ -91,7 +77,6 @@ async function checkAppcast(url, platformLabel) {
   };
 }
 
-// ─── Windows: MS Store ───────────────────────────────────────────
 async function checkWindowsVersion() {
   // 动态加载 fetch-msstore 的模块 API
   const msstore = require("./fetch-msstore");
@@ -137,19 +122,6 @@ async function checkWindowsVersion() {
   };
 }
 
-// ─── 版本记录读写 ────────────────────────────────────────────────
-function loadVersions() {
-  try {
-    return JSON.parse(fs.readFileSync(VERSION_FILE, "utf-8"));
-  } catch {
-    return {};
-  }
-}
-
-function saveVersions(versions) {
-  fs.writeFileSync(VERSION_FILE, JSON.stringify(versions, null, 2) + "\n");
-}
-
 function formatSize(bytes) {
   if (!bytes) return "Unknown";
   if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + " KB";
@@ -158,7 +130,6 @@ function formatSize(bytes) {
   return (bytes / (1024 * 1024 * 1024)).toFixed(2) + " GB";
 }
 
-// ─── 主流程 ──────────────────────────────────────────────────────
 async function main() {
   const args = process.argv.slice(2);
   const force = args.includes("--force");

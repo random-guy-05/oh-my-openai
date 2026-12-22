@@ -18,27 +18,18 @@
  */
 
 const https = require("https");
-const tls = require("tls");
 const http = require("http");
 const fs = require("fs");
 const { copyTree } = require("./copy-tree");
 const path = require("path");
 const crypto = require("crypto");
 const { execFileSync, execSync } = require("child_process");
-
-// TLS certs for MS delivery CDN
-const certsDir = path.join(__dirname, "certs");
-const extraCAs = [...tls.rootCertificates];
-for (const f of ["ms-root-ca.pem", "ms-update-ca.pem"]) {
-  const p = path.join(certsDir, f);
-  if (fs.existsSync(p)) extraCAs.push(fs.readFileSync(p, "utf-8"));
-}
-https.globalAgent.options.ca = extraCAs;
+require("./microsoft-certs")(https.globalAgent);
 
 const PROJECT_ROOT = path.resolve(__dirname, "..");
 const SRC_DIR = path.join(PROJECT_ROOT, "src");
 const TEMP_DIR = path.join(require("os").tmpdir(), "codex-sync");
-const VERSION_FILE = path.join(__dirname, ".versions.json");
+const { loadVersions, saveVersions } = require("./versions");
 
 const APPCAST_ARM64 = "https://persistent.oaistatic.com/codex-app-prod/appcast.xml";
 const APPCAST_X64 = "https://persistent.oaistatic.com/codex-app-prod/appcast-x64.xml";
@@ -57,8 +48,6 @@ const INSTALLED_APP = INSTALLED_APP_INDEX >= 0
 
 const OPENAI_BUNDLE_ID = "com.openai.codex";
 const OPENAI_TEAM_ID = "2DC432GLL2";
-
-// ─── Helpers ────────────────────────────────────────────────────
 
 function httpGet(url) {
   const mod = url.startsWith("https") ? https : http;
@@ -223,8 +212,6 @@ function syncInstalledMacX64(appPath, destDir) {
   return snapshot;
 }
 
-// ─── Version detection ──────────────────────────────────────────
-
 async function getAppcastVersion(url) {
   const { XMLParser } = require("fast-xml-parser");
   const res = await httpGet(url);
@@ -254,8 +241,6 @@ async function getWindowsVersion() {
   const verMatch = pkg.name.match(/_(\d+\.\d+\.\d+(?:\.\d+)?)_/);
   return { version: verMatch?.[1] || "unknown", url, packageName: pkg.name };
 }
-
-// ─── Extract macOS ──────────────────────────────────────────────
 
 async function syncMac(variant, appcastUrl, destDir) {
   const label = `macOS-${variant}`;
@@ -322,8 +307,6 @@ async function syncMac(variant, appcastUrl, destDir) {
   return info;
 }
 
-// ─── Extract Windows ────────────────────────────────────────────
-
 async function syncWin(destDir) {
   console.log("\n-- Windows");
 
@@ -352,8 +335,6 @@ async function syncWin(destDir) {
   assembleOutput(resourcesDir, destDir, "Windows");
   return info;
 }
-
-// ─── Assemble output ────────────────────────────────────────────
 
 function assembleOutput(resourcesDir, destDir, label) {
   const asarPath = path.join(resourcesDir, "app.asar");
@@ -394,17 +375,6 @@ function findResourcesDir(extractDir) {
   const appDir = findFile(extractDir, "app.asar");
   return appDir ? path.dirname(appDir) : null;
 }
-
-// ─── Version state ──────────────────────────────────────────────
-
-function loadVersions() {
-  try { return JSON.parse(fs.readFileSync(VERSION_FILE, "utf-8")); } catch { return {}; }
-}
-function saveVersions(v) {
-  fs.writeFileSync(VERSION_FILE, JSON.stringify(v, null, 2) + "\n");
-}
-
-// ─── Main ───────────────────────────────────────────────────────
 
 async function main() {
   console.log("== Codex upstream sync ==\n");

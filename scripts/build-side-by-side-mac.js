@@ -431,7 +431,7 @@ function getEnhancementsTrayMenu(elModule) {
         : null
     ].filter(Boolean);
     const manifestFile = manifestCandidates.find((candidate) => fs.existsSync(candidate));
-    if (!manifestFile || !fs.existsSync(manifestFile)) return fallback(shell);
+    if (!manifestFile) return fallback(shell);
 
     const manifest = JSON.parse(fs.readFileSync(manifestFile, 'utf8'));
     const subItems = [];
@@ -446,6 +446,17 @@ function getEnhancementsTrayMenu(elModule) {
       };
 
       if (ui.kind === 'web' && ui.url) {
+        const openWindow = () => {
+          if (!BrowserWindow) return openUrl('window');
+          const win = new BrowserWindow({
+            width: 1100,
+            height: 750,
+            title: label,
+            titleBarStyle: 'hiddenInset',
+            webPreferences: { nodeIntegration: false, contextIsolation: true }
+          });
+          win.loadURL(ui.url);
+        };
         const connectAction = () => {
           try {
             const request = net && net.request
@@ -460,15 +471,7 @@ function getEnhancementsTrayMenu(elModule) {
             } else {
               return openUrl('connect');
             }
-            if (!BrowserWindow) return openUrl('window');
-            const win = new BrowserWindow({
-              width: 1100,
-              height: 750,
-              title: label,
-              titleBarStyle: 'hiddenInset',
-              webPreferences: { nodeIntegration: false, contextIsolation: true }
-            });
-            win.loadURL(ui.url);
+            openWindow();
           } catch { openUrl('connect'); }
         };
         if (enhancement.id === 'codex-chatgpt-web') codexChatGPTConnectAction = connectAction;
@@ -485,15 +488,7 @@ function getEnhancementsTrayMenu(elModule) {
               label: 'In-App Window',
               click: () => {
                 try {
-                  if (!BrowserWindow) return openUrl('window');
-                  const win = new BrowserWindow({
-                    width: 1100,
-                    height: 750,
-                    title: label,
-                    titleBarStyle: 'hiddenInset',
-                    webPreferences: { nodeIntegration: false, contextIsolation: true }
-                  });
-                  win.loadURL(ui.url);
+                  openWindow();
                 } catch { openUrl('window'); }
               }
             },

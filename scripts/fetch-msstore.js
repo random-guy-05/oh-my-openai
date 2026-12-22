@@ -14,26 +14,10 @@
  */
 
 const https = require("https");
-const tls = require("tls");
 const { XMLParser } = require("fast-xml-parser");
 const fs = require("fs");
 const path = require("path");
-
-// ─── 补充微软 WU 服务的证书链 ────────────────────────────────────
-// 微软 fe3.delivery.mp.microsoft.com 服务端不发送中间 CA 证书，
-// 导致 Node.js（不像浏览器）无法构建完整的信任链。
-// 这里将 Microsoft Root CA 2011 + Update Secure Server CA 2.1
-// 注入到全局 HTTPS agent 的 ca 选项中。
-const certsDir = path.join(__dirname, "certs");
-const extraCAs = [...tls.rootCertificates];
-for (const f of ["ms-root-ca.pem", "ms-update-ca.pem"]) {
-  const p = path.join(certsDir, f);
-  if (fs.existsSync(p)) extraCAs.push(fs.readFileSync(p, "utf-8"));
-}
-// 覆盖默认 HTTPS agent，注入额外 CA
-https.globalAgent.options.ca = extraCAs;
-
-// ─── SOAP XML 模板 ───────────────────────────────────────────────
+require("./microsoft-certs")(https.globalAgent);
 
 const COOKIE_SOAP = `<Envelope xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns="http://www.w3.org/2003/05/soap-envelope">
   <Header>
@@ -164,8 +148,6 @@ function makeGetUrlSoap(updateID, revisionNumber, ring) {
 </s:Envelope>`;
 }
 
-// ─── HTTP 辅助 ───────────────────────────────────────────────────
-
 function httpsRequest(url, options = {}) {
   return new Promise((resolve, reject) => {
     const urlObj = new URL(url);
@@ -206,8 +188,6 @@ function soapPost(url, body) {
   });
 }
 
-// ─── XML 解析（使用 fast-xml-parser） ────────────────────────────
-
 const xmlParser = new XMLParser({
   ignoreAttributes: false,
   attributeNamePrefix: "@_",
@@ -222,11 +202,8 @@ function parseXml(xml) {
   return xmlParser.parse(xml);
 }
 
-// ─── 日志（仅 CLI 直接运行时输出）─────────────────────────────────
 const isCLI = require.main === module;
 const log = (...args) => isCLI && console.log(...args);
-
-// ─── 核心流程 ────────────────────────────────────────────────────
 
 async function getCookie() {
   log("  [1/4] 获取 cookie...");
@@ -373,8 +350,6 @@ async function getDownloadUrl(updateID, revisionNumber, ring, digest) {
   return "";
 }
 
-// ─── 深度搜索辅助 ────────────────────────────────────────────────
-
 function deepFind(obj, key) {
   if (obj == null || typeof obj !== "object") return undefined;
   if (key in obj) return obj[key];
@@ -433,8 +408,6 @@ function formatSize(bytes) {
   return (num / (1024 * 1024 * 1024)).toFixed(2) + " GB";
 }
 
-// ─── 下载 ────────────────────────────────────────────────────────
-
 function downloadFile(url, destPath) {
   return new Promise((resolve, reject) => {
     const file = fs.createWriteStream(destPath);
@@ -470,8 +443,6 @@ function downloadFile(url, destPath) {
     doRequest(url);
   });
 }
-
-// ─── 主流程 ──────────────────────────────────────────────────────
 
 async function main() {
   const args = process.argv.slice(2);
