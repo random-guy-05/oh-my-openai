@@ -6,16 +6,16 @@ const path = require("path");
 
 const PROJECT_ROOT = path.resolve(__dirname, "..");
 
-function read(filePath) {
-  return fs.readFileSync(path.join(PROJECT_ROOT, filePath), "utf8");
+function read(filePath, root = PROJECT_ROOT) {
+  return fs.readFileSync(path.join(root, filePath), "utf8");
 }
 
 function collectMetadata(root = PROJECT_ROOT) {
-  const packageJson = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
-  const packageLock = JSON.parse(fs.readFileSync(path.join(root, "package-lock.json"), "utf8"));
-  const cask = fs.readFileSync(path.join(root, "Casks", "codex-desktop.rb"), "utf8");
-  const releaseNotes = fs.readFileSync(path.join(root, "RELEASE_NOTES.md"), "utf8");
-  const sha256sums = fs.readFileSync(path.join(root, "SHA256SUMS"), "utf8");
+  const packageJson = JSON.parse(read("package.json", root));
+  const packageLock = JSON.parse(read("package-lock.json", root));
+  const cask = read("Casks/codex-desktop.rb", root);
+  const releaseNotes = read("RELEASE_NOTES.md", root);
+  const sha256sums = read("SHA256SUMS", root);
 
   const caskVersion = cask.match(/^\s*version\s+"([^"]+)"/m)?.[1] || null;
   const releaseVersion = releaseNotes.match(/^# Codex Intel ([^ —]+)(?: —|$)/m)?.[1] || null;
